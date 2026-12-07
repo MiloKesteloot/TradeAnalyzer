@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TradeAnalyzer · every buy & sell date at once</title>
+<meta name="description" content="See every possible buy date and sell date for a stock at once, and compare it to the market.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img class="mark" src="icon.svg" alt="" width="22" height="22">TradeAnalyzer</div>
+  <nav class="nav"><a href="index.html" class="on">Explore</a><a href="compare.html" id="navCompare">Compare</a></nav>
+
+  <div class="picker" id="picker">
+    <input id="pickerInput" type="text" autocomplete="off" spellcheck="false" placeholder="Search a stock or index…" aria-label="Choose a stock or index">
+    <div class="picker-menu" id="pickerMenu" role="listbox" hidden></div>
+  </div>
+
+  <div class="seg ranges" id="ranges" role="group" aria-label="Date range">
+    <button data-y="0">All</button><button data-y="20">20Y</button><button data-y="10">10Y</button><button data-y="5">5Y</button><button data-y="2">2Y</button>
+  </div>
+
+  <div class="asof" id="asof"></div>
+</header>
+
+<main>
+  <section class="title-row">
+    <div>
+      <div class="ticker" id="assetTicker"></div>
+      <h1 id="assetName">Loading…</h1>
+      <p class="blurb" id="assetBlurb"></p>
+    </div>
+    <dl class="kpis" id="kpis"></dl>
+  </section>
+
+  <section class="grid-main">
+    <div class="card tri-card">
+      <div class="card-h">
+        <h2>Every possible buy &amp; sell</h2>
+        <span class="sub">Each point is one trade: bought on the date below it, sold on the date to its left. <span class="hover-only">Click</span><span class="touch-only">Tap</span> one to select it.</span>
+      </div>
+      <div class="tri-wrap"><canvas id="tri"></canvas></div>
+      <div class="legend">
+        <div class="legend-bar"><canvas id="legendBar" height="10"></canvas></div>
+        <div class="legend-ticks" id="legendTicks"></div>
+        <div class="legend-cap" id="legendCap"></div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="card readout" id="readout"></div>
+
+      <div class="card controls">
+        <div class="ctl">
+          <label class="ctl-l">Color shows</label>
+          <div class="seg" id="metric" role="group">
+            <button data-m="total">Total gain</button><button data-m="annual">Gain per year</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <label class="ctl-l" for="bench">Benchmark</label>
+          <select id="bench"></select>
+          <p class="hint" id="benchDesc"></p>
+          <label class="check"><input type="checkbox" id="relative"> <span>Color by <em>beating</em> the benchmark instead of making money</span></label>
+        </div>
+        <div class="ctl">
+          <label class="ctl-l" for="band">Call it flat (gray) within <b id="bandVal"></b></label>
+          <input type="range" id="band" min="0" max="10" step="0.5">
+        </div>
+        <div class="ctl">
+          <label class="ctl-l" for="contrast">Color intensity</label>
+          <input type="range" id="contrast" min="-1.2" max="1.2" step="0.05">
+        </div>
+        <div class="ctl checks">
+          <label class="check"><input type="checkbox" id="guides"> <span>Holding-time guide lines</span></label>
+          <label class="check"><input type="checkbox" id="cb"> <span>Colorblind-friendly colors</span></label>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>Growth of $1,000</h2>
+      <span class="sub hover-only"><b>Click</b> a date to buy, then click a later date to sell. Drag across to zoom. Drag the strip below to pan; double-click it to reset.</span><span class="sub touch-only"><b>Tap</b> a date to buy, then tap a later date to sell. Swipe sideways across the chart to zoom; use the date buttons up top to reset.</span>
+      <div class="key" id="priceKey"></div>
+    </div>
+    <div class="chart-wrap"><canvas id="price"></canvas></div>
+    <div class="chart-wrap"><canvas id="overview"></canvas></div>
+  </section>
+
+  <section class="two">
+    <div class="card">
+      <div class="card-h">
+        <h2 id="winTitle">How often did you make money?</h2>
+        <span class="sub">By how long you held. Each point is one diagonal stripe of the triangle; <span class="hover-only">hover</span><span class="touch-only">tap</span> to see it.</span>
+        <div class="key" id="winKey"></div>
+      </div>
+      <div class="chart-wrap"><canvas id="win"></canvas></div>
+      <p class="takeaway" id="winTake"></p>
+    </div>
+    <div class="card">
+      <div class="card-h">
+        <h2 id="spreadTitle">How much, per year?</h2>
+        <span class="sub">The line is the typical result. The band covers everything except the luckiest and unluckiest 10%.</span>
+        <div class="key" id="spreadKey"></div>
+      </div>
+      <div class="chart-wrap"><canvas id="spread"></canvas></div>
+      <p class="takeaway" id="spreadTake"></p>
+    </div>
+  </section>
+
+  <section class="card risk">
+    <div class="card-h">
+      <h2>Risk vs. reward: is betting on the biggest companies worth it?</h2>
+      <span class="sub" id="riskSub"></span>
+    </div>
+    <div class="risk-grid">
+      <div>
+        <div class="chart-wrap"><canvas id="scatter"></canvas></div>
+        <div class="key" id="scatterKey"></div>
+      </div>
+      <div class="risk-side">
+        <div class="ctl">
+          <label class="ctl-l" for="topN">Biggest companies: <b id="topNVal"></b></label>
+          <input type="range" id="topN" min="1" max="40" step="1">
+        </div>
+        <div class="ctl">
+          <label class="ctl-l">Within those, split money</label>
+          <div class="seg" id="weighting" role="group">
+            <button data-w="cap">By company size</button><button data-w="equal">Equally</button>
+          </div>
+        </div>
+        <p class="hint" id="riskExplain"></p>
+        <div class="names" id="names"></div>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="stats" id="statsTable"></table></div>
+  </section>
+
+  <section class="card notes">
+    <div class="card-h"><h2>How to read the triangle</h2></div>
+    <div class="notes-grid">
+      <div>
+        <h3>The axes</h3>
+        <p>Pick any point. Go straight down to the bottom axis: that's when you <b>bought</b>. Go straight left: that's when you <b>sold</b>. Its color is how that trade turned out.</p>
+        <p>You can't sell before you buy, so only the upper-left half has anything in it.</p>
+      </div>
+      <div>
+        <h3>The shapes</h3>
+        <p><b>Near the diagonal</b>: you sold soon after buying. These short trades are noisy, a speckle of red and green.</p>
+        <p><b>Far from the diagonal</b>: long holds. The dashed lines mark 1, 5, 10… years held.</p>
+        <p><b>A red column</b> is a bad week to buy (a peak). <b>A red row</b> is a bad week to sell (a crash).</p>
+      </div>
+      <div>
+        <h3>Words you'll see</h3>
+        <p><b>Gain per year</b>: the steady yearly rate that would grow your money the same total amount. Makes a 2-year and a 20-year hold comparable.</p>
+        <p><b>Benchmark</b>: what you'd have gotten by doing the boring thing instead, usually an S&amp;P 500 index fund.</p>
+        <p><b>Bumpiness</b> (volatility): how wildly the value swings around. <b>Worst drop</b>: the biggest fall from a high point before recovering.</p>
+      </div>
+      <div>
+        <h3>Fine print</h3>
+        <p>All returns assume dividends are reinvested. No taxes, fees, or inflation. Prices are daily closing prices.</p>
+        <p>The top-N portfolios and "S&amp;P 500 without its top N" are <b>estimates</b> built from about 65 big companies and their filed share counts. Before ~2008, company sizes are rougher. Companies that went bust (Enron, Lehman…) aren't included.</p>
+        <p>This shows what <i>would have</i> happened. It doesn't predict anything.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Prices: Yahoo Finance. Share counts: SEC EDGAR. <span id="genStamp"></span>
+  </footer>
+</main>
+
+<dialog id="avDialog" class="dialog">
+  <form method="dialog">
+    <h2>Load <span id="avTicker"></span></h2>
+    <p>This ticker isn't in the built-in list. You can load it from Alpha Vantage, which needs a free API key (it takes about 20 seconds to get one at <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a>). The key is only stored in this browser.</p>
+    <input id="avKey" type="text" placeholder="API key" autocomplete="off" spellcheck="false">
+    <p class="hint" id="avStatus"></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn ghost">Cancel</button>
+      <button id="avGo" value="default" class="btn">Load</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="tip" class="tip" hidden></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -21,7 +21,10 @@ const SANS = '11px "IBM Plex Sans", system-ui, sans-serif';
 
 // ---------------------------------------------------------------- tooltip
 const tip = document.getElementById('tip');
-export function showTip(html, x, y) {
+export function showTip(html, x, y) { placeTip(tip, html, x, y); }
+
+/** Show a tooltip element (any .tip) next to a point, kept inside the window. */
+export function placeTip(tip, html, x, y) {
   tip.innerHTML = html;
   tip.hidden = false;
   const r = tip.getBoundingClientRect();

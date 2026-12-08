@@ -7,7 +7,7 @@ import { makeCellFn, seriesStats, triangleSummary, domainSamples, domainFrom } f
 import { createPicker, defaultGroups, loadCachedAV, onAVUpdate } from './picker.js';
 import { drawLegend } from './legend.js';
 import { topLevels, exLevels, portfolioNeeds } from './portfolio.js';
-import { showTip, hideTip } from './charts.js';
+import { placeTip } from './charts.js';
 import { fmtDate, fmtPct, fmtGain } from './format.js';
 import { RES, SPANS, flatBand, pickView, spanAvailable, hasIntraday, loadIntradayIndex, loadCpi, cpiAvailable, setReal } from './view.js';
 import { showVersion } from './version.js';
@@ -120,6 +120,11 @@ function buildPanels() {
       </div>`;
     grid.appendChild(el);
     const p = { idx, el };
+    // each panel has its own hover box, so a hovered trade is labeled in all of them
+    p.tip = document.createElement('div');
+    p.tip.className = 'tip';
+    p.tip.hidden = true;
+    document.body.appendChild(p.tip);
     p.tri = new Triangle(el.querySelector('.tri-wrap canvas'), {
       maxSize,
       onHover: (c, e) => onHover(p, c, e),
@@ -293,13 +298,15 @@ function renderStats() {
 }
 
 // ------------------------------------------------------------ linked hover
+// The panel under the mouse gets the full box (every panel's result for this
+// trade); the others get a small box at the same trade with their own result.
 function onHover(src, c, e) {
   const tc = c && { ...c, view: src.view };
   for (const q of panels) {
     if (q === src || q.ghost) continue;
     q.tri.setExternal(cellIn(q, tc));
   }
-  if (!c) { hideTip(); return; }
+  if (!c) { panels.forEach(q => { q.tip.hidden = true; }); return; }
   const rows = panels.map(q => {
     const name = nameOf(q.key);
     const nm = q === src ? `<span style="color:var(--text)">${name}</span>` : name;
@@ -307,8 +314,22 @@ function onHover(src, c, e) {
   }).join('');
   const what = src.metric === 'annual' ? 'per year' : 'total';
   const rel = state.relative ? `, vs ${nameOf(state.bench)}` : '';
-  showTip(`<div class="tip-h">Buy ${src.view.fmt(c.i)} → sell ${src.view.fmt(c.j)}</div>${rows}
+  const dates = (v, a, b) => `Buy ${v.fmt(a)} → sell ${v.fmt(b)}`;
+  const head = dates(src.view, c.i, c.j);
+  placeTip(src.tip, `<div class="tip-h">${head}</div>${rows}
     <div class="tip-note">held ${src.view.fmtHold(c.j - c.i)} · ${what}${rel} · click to select</div>`, e.clientX, e.clientY);
+
+  for (const q of panels) {
+    if (q === src) continue;
+    const m = !q.ghost && cellIn(q, tc);
+    if (!m) { q.tip.hidden = true; continue; }
+    // panels on a different level of detail land on slightly different dates: say which
+    const own = dates(q.view, m.i, m.j);
+    const r = q.tri.canvas.getBoundingClientRect();
+    placeTip(q.tip, (own !== head ? `<div class="tip-h">${own}</div>` : '') +
+      `<div class="tip-r">${nameOf(q.key)}<b>${fmtValue(tradeValue(q, tc), q.metric)}</b></div>`,
+    r.left + q.tri.xOf(m.i), r.top + q.tri.yOf(m.j));
+  }
 }
 
 function onClick(src, c) {

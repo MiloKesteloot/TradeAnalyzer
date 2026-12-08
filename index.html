@@ -10,6 +10,24 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/style.css">
+<!-- Right after a new version is published, the browser can mix cached old scripts with new
+     ones (GitHub Pages lets it reuse files for 10 minutes), and the imports no longer match.
+     If a script fails that way, download every script again past the cache and reload, once. -->
+<script>
+addEventListener('error', function (e) {
+  if (!(e.error instanceof SyntaxError)) return;
+  try {
+    if (Date.now() - (+sessionStorage.getItem('healed') || 0) < 60000) return;
+    sessionStorage.setItem('healed', Date.now());
+  } catch (_) { return; }
+  var urls = performance.getEntriesByType('resource').map(function (r) { return r.name; })
+    .concat([].map.call(document.querySelectorAll('script[src], link[rel=modulepreload], link[rel=stylesheet]'),
+      function (n) { return n.src || n.href; }))
+    .filter(function (u) { return u.indexOf(location.origin + '/') === 0 && /\.(js|css)(\?|$)/.test(u); });
+  Promise.all(urls.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); }))
+    .then(function () { location.reload(); });
+});
+</script>
 <!-- Hold the first paint until the script has drawn the loading placeholders, so the page
      never shows its bare, unsized layout. Preloading lets every module download at once. -->
 <script type="module" src="js/main.js" blocking="render"></script>

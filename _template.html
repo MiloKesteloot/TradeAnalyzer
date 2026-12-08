@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!--
+  Starter for a new tab. Copy this file and js/_template.js, drop the underscores and rename
+  them (e.g. dividends.html + js/dividends.js), then replace the example content. The leading
+  underscore keeps this copy off the published site. See CLAUDE.md, "Adding a tab".
+-->
+<html lang="en" class="booting">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New tab · TradeAnalyzer</title>
+<meta name="description" content="One line about what this tab shows.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+<!-- Right after a new version is published, the browser can mix cached old scripts with new
+     ones (GitHub Pages lets it reuse files for 10 minutes), and the imports no longer match.
+     If a script fails that way, download every script again past the cache and reload, once. -->
+<script>
+addEventListener('error', function (e) {
+  if (!(e.error instanceof SyntaxError)) return;
+  try {
+    if (Date.now() - (+sessionStorage.getItem('healed') || 0) < 60000) return;
+    sessionStorage.setItem('healed', Date.now());
+  } catch (_) { return; }
+  var urls = performance.getEntriesByType('resource').map(function (r) { return r.name; })
+    .concat([].map.call(document.querySelectorAll('script[src], link[rel=modulepreload], link[rel=stylesheet]'),
+      function (n) { return n.src || n.href; }))
+    .filter(function (u) { return u.indexOf(location.origin + '/') === 0 && /\.(js|css)(\?|$)/.test(u); });
+  Promise.all(urls.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); }))
+    .then(function () { location.reload(); });
+});
+</script>
+<!-- Hold the first paint until the script has drawn the loading placeholders, so the page
+     never shows its bare, unsized layout. Preloading lets every module download at once:
+     list every module the page imports, directly or through other modules. -->
+<script type="module" src="js/_template.js" blocking="render"></script>
+<link rel="modulepreload" href="js/data.js">
+<link rel="modulepreload" href="js/format.js">
+<link rel="modulepreload" href="js/stats.js">
+<link rel="modulepreload" href="js/skeleton.js">
+<link rel="modulepreload" href="js/version.js">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img class="mark" src="icon.svg" alt="" width="22" height="22">TradeAnalyzer</div>
+  <!-- the same links, in the same order, on every page; class="on" marks this one -->
+  <nav class="nav"><a href="index.html">Explore</a><a href="compare.html">Compare</a><a href="_template.html" class="on">New tab</a></nav>
+  <div class="asof" id="asof"></div>
+</header>
+
+<main>
+  <section class="title-row">
+    <div>
+      <div class="ticker" id="ticker"></div>
+      <h1 id="name">Loading…</h1>
+    </div>
+    <dl class="kpis" id="kpis"></dl>
+  </section>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>Last 10 years</h2>
+      <span class="sub">An example chart. Replace it with this tab's content.</span>
+    </div>
+    <div class="chart-wrap"><canvas id="chart"></canvas></div>
+  </section>
+
+  <footer><span id="version"></span></footer>
+</main>
+</body>
+</html>

@@ -14,6 +14,10 @@ python -m http.server
 
 Then open http://localhost:8000. Opening `index.html` directly from disk won't work, because browsers block module and data loading from `file://`.
 
+## Working on it
+
+`CLAUDE.md` describes how the code is organized and the conventions every page follows (loading placeholders, on-demand data, settings memory). Claude Code reads it automatically, and it's a good overview for people too. To add a tab, start from `_template.html` and `js/_template.js`. The `tools/` folder has a quick smoke test, a check that loading placeholders match the loaded layout, and a frame-by-frame recorder of page loads.
+
 ## Hosting on GitHub Pages
 
 1. Push to GitHub.

@@ -61,7 +61,10 @@ addEventListener('error', function (e) {
     </div>
     <div class="tb-group">
       <label class="check"><input type="checkbox" id="relative"> <span>Compare each to</span></label>
-      <select id="bench" aria-label="Benchmark"></select>
+      <div class="picker" id="benchPicker">
+        <input type="text" autocomplete="off" spellcheck="false" placeholder="Search a stock or index…" aria-label="Compare each to">
+        <div class="picker-menu" role="listbox" hidden></div>
+      </div>
     </div>
     <div class="tb-group">
       <span class="ctl-l">Dates</span>

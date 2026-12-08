@@ -99,8 +99,11 @@ addEventListener('error', function (e) {
           </div>
         </div>
         <div class="ctl">
-          <label class="ctl-l" for="bench">Benchmark</label>
-          <select id="bench"></select>
+          <label class="ctl-l" for="benchInput">Benchmark</label>
+          <div class="picker" id="benchPicker">
+            <input id="benchInput" type="text" autocomplete="off" spellcheck="false" placeholder="Search a stock or index…">
+            <div class="picker-menu" role="listbox" hidden></div>
+          </div>
           <p class="hint" id="benchDesc"></p>
           <label class="check"><input type="checkbox" id="relative"> <span>Color by <em>beating</em> the benchmark instead of making money</span></label>
         </div>

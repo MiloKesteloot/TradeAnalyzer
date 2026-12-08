@@ -33,7 +33,8 @@ let cur = null;      // everything computed for the current window
 let reqId = 0;       // bumps on every update, so late data loads don't redraw stale views
 let hoverCell = null; // trade under the mouse in the triangle
 let extCell = null;
-let picker = null;   // trade under the mouse on the price chart (while picking a sell date)
+let picker = null;
+let benchPicker = null; // the Benchmark search box   // trade under the mouse on the price chart (while picking a sell date)
 
 // ------------------------------------------------------------ virtual series
 D.registerVirtual('@top',
@@ -285,7 +286,7 @@ function skeletons() {
   $('legendTicks').innerHTML = [0, 25, 50, 75, 100].map(x => `<span style="left:${x}%">${ghostText('+00%')}</span>`).join('');
   if (!booted) {
     $('bandVal').innerHTML = ghostText('±2%');
-    $('bench').innerHTML = '<option>S&amp;P 500</option>';
+    $('benchInput').value = 'S&P 500';
     $('benchDesc').innerHTML = ghostText('The 500 biggest US companies, weighted by size, dividends included. The default yardstick.');
   }
   $('kpis').innerHTML = ['Held the whole range', 'Per year', 'Worst drop', 'S&amp;P 500 / yr'].map(a =>
@@ -653,8 +654,9 @@ function renderRisk() {
 // ------------------------------------------------------------ controls
 function syncControls() {
   document.querySelectorAll('#weighting button').forEach(b => b.classList.toggle('on', b.dataset.w === state.weighting));
-  $('bench').value = state.bench;
-  $('benchDesc').textContent = D.meta(state.bench).desc || '';
+  benchPicker?.sync();
+  $('benchDesc').textContent = D.meta(state.bench).desc ||
+    `A single stock as the yardstick: each trade is compared with buying ${nameOf(state.bench)} on the same dates.`;
   $('relative').checked = state.relative;
   $('relative').disabled = state.bench === state.asset;
   $('band').value = state.band;
@@ -696,11 +698,12 @@ function syncControls() {
 }
 
 function wireControls() {
-  const benchSel = $('bench');
-  const opts = D.allKeys().filter(k => D.meta(k).kind === 'bench');
-  benchSel.innerHTML = opts.map(k => `<option value="${k}">${D.meta(k).name}</option>`).join('') +
-    `<option value="@top">Top N only (custom)</option><option value="@ex">S&amp;P 500 without top N (custom)</option>`;
-  benchSel.addEventListener('change', () => { state.bench = benchSel.value; update(); });
+  // any stock, index, fund or custom portfolio can be the benchmark
+  benchPicker = createPicker($('benchPicker'), {
+    groups: () => defaultGroups(['@top', '@ex']),
+    onChoose: k => { state.bench = k; update(); },
+    current: () => state.bench,
+  });
 
   $('metric').addEventListener('click', e => {
     const m = e.target.dataset.m; if (!m) return;
@@ -763,7 +766,7 @@ async function boot() {
   booted = true;
   readHash();
   if (!D.has(state.asset) && !loadCachedAV(state.asset)) state.asset = 'AAPL';
-  if (!D.has(state.bench)) state.bench = 'SPX';
+  if (!D.has(state.bench) && !loadCachedAV(state.bench)) state.bench = 'SPX';
   const gen = D.generated();
   $('asof').textContent = `Prices through ${fmtDate(D.size() - 1, true)}`;
   $('genStamp').textContent = `Last refresh: ${gen}.`;

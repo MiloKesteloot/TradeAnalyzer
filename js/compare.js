@@ -42,8 +42,11 @@ const state = {
 };
 
 const panels = [];
+let benchPicker = null; // the "Compare each to" search box
 const nameOf = k => D.meta(k).name;
-const isRel = k => state.relative && k !== state.bench;
+const isRel = () => state.relative;
+// a panel showing the benchmark itself, compared to itself: every trade ties, so it's all gray
+const isSelf = p => p.rel && p.key === state.bench;
 
 // ------------------------------------------------------------ URL state
 // Each page remembers its last settings for this browser tab, so switching
@@ -61,7 +64,7 @@ function readHash() {
   }
   if (p.get('m') === 'annual') state.metric = 'annual';
   if (p.get('rel') === '1') state.relative = true;
-  if (p.get('b') && D.has(p.get('b'))) state.bench = p.get('b');
+  if (p.get('b') && (D.has(p.get('b')) || loadCachedAV(p.get('b')))) state.bench = p.get('b');
   const y = p.get('y');
   if (y != null) state.span = SPANS[y] ? y : { 0: 'all', 2: '2y', 5: '5y', 10: '10y', 20: '20y' }[y] || '10y';
   if (p.get('align') === '0') state.align = false;
@@ -87,9 +90,11 @@ function fullViewHref(k) {
   const m = /^@(top|ex):(\d+)$/.exec(k);
   const p = new URLSearchParams();
   if (m) { p.set('a', '@' + m[1]); p.set('n', m[2]); } else p.set('a', k);
-  p.set('b', state.bench);
+  // Compare's custom portfolios (@top:N, @ex:N) don't exist on Explore: those aren't passed on
+  const benchOk = !state.bench.startsWith('@');
+  if (benchOk) p.set('b', state.bench);
   if (state.metric !== 'total') p.set('m', state.metric);
-  if (state.relative) p.set('rel', '1');
+  if (state.relative && benchOk) p.set('rel', '1');
   if (state.real) p.set('inf', '1');
   if (state.span !== '10y') p.set('y', state.span);
   return 'index.html#' + p.toString();
@@ -147,7 +152,7 @@ function update() {
   const id = ++reqId;
   setReal(state.real);
   const again = () => { if (id === reqId) update(); };
-  const needs = k => (isRel(k) ? [k, state.bench] : [k]);
+  const needs = k => (isRel() && k !== state.bench ? [k, state.bench] : [k]);
   // each panel's daily prices are downloaded on demand; draw once they're all here
   const want = [...state.keys, state.bench];
   if (!D.loaded(want)) {
@@ -180,7 +185,7 @@ function update() {
     let lo = i0, hi = i1;
     while (lo < i1 && !Number.isFinite(L[lo])) lo++;
     while (hi > lo && !Number.isFinite(L[hi])) hi--;
-    const rel = isRel(k);
+    const rel = isRel();
     const LB = view.logLevels(state.bench);
     Object.assign(p, { key: k, pv, view, lo, hi, i0, i1, L, rel });
     p.short = i1 - i0 < SHORT(view);
@@ -192,7 +197,8 @@ function update() {
     p.samples = p.ghost ? { pos: [], neg: [] } : domainSamples(p.cell, i0, i1, p.metric, view.perYear, 8000);
   }
 
-  const live = panels.filter(p => !p.ghost);
+  // a self-compared panel is all zeros: it would squeeze the shared scale and oversaturate the others
+  const live = panels.filter(p => !p.ghost && !isSelf(p));
   // the shared scale comes from the panels at the shared detail; a daily stand-in
   // panel (no fine data) uses the same scale but doesn't stretch it
   const pool = shared && live.some(p => p.view === shared.view) ? live.filter(p => p.view === shared.view) : live;
@@ -211,7 +217,7 @@ function update() {
       lg.hidden = true;
       continue;
     }
-    p.domain = pooled || domainFrom(p.samples);
+    p.domain = pooled || (isSelf(p) ? { pos: Math.log(2), neg: Math.log(2) } : domainFrom(p.samples));
     p.tri.setPin(pinIn(p, state.pin));
     p.tri.setExternal(null);
     p.tri.render({
@@ -222,8 +228,8 @@ function update() {
       badge: p.pv.loading ? `Loading ${RES[p.pv.wantRes].label} detail…` : null,
     });
     p.summary = triangleSummary(p.pair, Math.max(p.i0, p.lo), Math.min(p.i1, p.hi));
-    lg.hidden = !!pooled;
-    if (!pooled) {
+    lg.hidden = !!pooled || isSelf(p); // an all-gray panel needs no color key
+    if (!lg.hidden) {
       drawLegend({ bar: lg.querySelector('canvas'), ticks: lg.querySelector('.legend-ticks') }, legendOpts(p.domain, p.rel, p.metric, p.band));
     }
   }
@@ -288,7 +294,8 @@ function renderStats() {
       const verb = p.rel ? `beat ${nameOf(state.bench)}` : state.real ? 'beat inflation' : 'made money';
       parts.push(`Held throughout: <b class="${s.total >= 0 ? 'up' : 'down'}">${fmtGain(s.total)}</b>` +
         (p.short ? '' : ` (<b>${fmtPct(s.cagr)}</b>/yr)`));
-      parts.push(`<b>${Math.round(p.summary.share * 100)}%</b> of trades ${verb}`);
+      parts.push(isSelf(p) ? `This is ${nameOf(state.bench)} itself, so every trade ties`
+        : `<b>${Math.round(p.summary.share * 100)}%</b> of trades ${verb}`);
       if (state.align && p.lo > p.i0) parts.push(`data starts ${p.view.fmt(p.lo)}`);
     }
     let pinLine = '';
@@ -355,7 +362,7 @@ function syncControls() {
     b.title = ok ? '' : 'Needs minute-by-minute prices, which these don’t have';
   });
   $('relative').checked = state.relative;
-  $('bench').value = state.bench;
+  benchPicker?.sync();
   $('align').checked = state.align;
   $('shared').checked = state.shared;
   $('real').checked = state.real;
@@ -365,10 +372,12 @@ function syncControls() {
 }
 
 function wireControls() {
-  const benchSel = $('bench');
-  benchSel.innerHTML = D.allKeys().filter(k => D.meta(k).kind === 'bench')
-    .map(k => `<option value="${k}">${nameOf(k)}</option>`).join('');
-  benchSel.addEventListener('change', () => { state.bench = benchSel.value; update(); });
+  // any stock, index or fund can be the yardstick; picking one turns the comparison on
+  benchPicker = createPicker($('benchPicker'), {
+    groups: () => defaultGroups(CUSTOM),
+    onChoose: k => { state.bench = k; state.relative = true; update(); },
+    current: () => state.bench,
+  });
   $('relative').addEventListener('change', e => { state.relative = e.target.checked; update(); });
   $('align').addEventListener('change', e => { state.align = e.target.checked; state.pin = null; update(); });
   $('shared').addEventListener('change', e => { state.shared = e.target.checked; update(); });
@@ -397,7 +406,7 @@ async function boot() {
   }
   $('asof').innerHTML = '<span class="sk-text">Prices through Dec 7, 2026</span>';
   // the toolbar at its loaded size, so the panels below don't move when the data lands
-  $('bench').innerHTML = '<option>S&amp;P 500</option>';
+  $('benchPicker').querySelector('input').value = 'S&P 500';
   $('align').checked = state.align;
   $('shared').checked = state.shared;
   $('sharedLegend').classList.add('ghost');

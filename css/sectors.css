@@ -9,3 +9,11 @@
 .sectors .bio-tick { color: var(--text-2); }
 .sectors .bio-detail { display: block; color: var(--text-3); font-size: 12px; }
 .sectors .bio-list li.bio-empty { display: block; color: var(--text-2); }
+/* titles: the site's quiet link style (dim underline, brighter on hover) */
+.sectors .bio-list a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
+.sectors .bio-list a:hover { text-decoration-color: var(--text-3); }
+/* phones: date and ticker on one line above the title, which gets the full width */
+@media (max-width: 760px) {
+  .sectors .bio-list li { grid-template-columns: auto 1fr; gap: 0 10px; }
+  .sectors .bio-list li > :last-child { grid-column: 1 / -1; }
+}

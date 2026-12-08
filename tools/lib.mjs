@@ -96,7 +96,8 @@ export async function chrome({ width = 1400, height = 1000 } = {}) {
     close() {
       sock.close();
       proc.kill();
-      setTimeout(() => fs.rmSync(profile, { recursive: true, force: true }), 500);
+      // Windows can keep Chrome's files locked a little longer; a leftover temp folder is harmless
+      setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {} }, 500);
     },
   };
 }

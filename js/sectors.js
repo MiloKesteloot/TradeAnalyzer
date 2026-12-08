@@ -10,6 +10,12 @@ let data = null;
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ghost = text => `<span class="sk-text">${text}</span>`;
+// "2026-12-07" -> "Dec 7, 2026", like dates elsewhere on the site
+const day = iso => {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return y && m && d ? new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US',
+    { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '';
+};
 
 // ------------------------------------------------------------ settings
 const saved = () => { try { return sessionStorage.getItem('state:' + PAGE) || ''; } catch { return ''; } };
@@ -38,8 +44,8 @@ const row = (date, tick, body) =>
 
 function skeletons() {
   $('kpis').innerHTML = kpis(Array(4).fill(ghost('000')));
-  $('asof').innerHTML = ghost('Sources collected 2026-12-07');
-  $('list').innerHTML = row(ghost('2026-12-07'), ghost('MRNA'),
+  $('asof').innerHTML = ghost('Sources collected Dec 7, 2026');
+  $('list').innerHTML = row(ghost('Dec 7, 2026'), ghost('MRNA'),
     `${ghost('A placeholder title for a source')}<span class="bio-detail">${ghost('Filed with the SEC')}</span>`).repeat(12);
 }
 
@@ -53,7 +59,7 @@ function render() {
   $('list').innerHTML = items.map(x => {
     const title = /^https:\/\//.test(x.url)
       ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>` : esc(x.title);
-    return row(esc(x.date), esc(x.ticker), `${title}<span class="bio-detail">${esc(x.detail)}</span>`);
+    return row(esc(day(x.date)), esc(x.ticker), `${title}<span class="bio-detail">${esc(x.detail)}</span>`);
   }).join('') || '<li class="bio-empty">Nothing matches these choices.</li>';
   writeHash();
 }
@@ -73,7 +79,7 @@ async function boot() {
     $('list').innerHTML = '<li class="bio-empty">No sources yet. Run <code>scripts/fetch_biotech.py</code> to collect them (see README.md).</li>';
     return;
   }
-  $('asof').textContent = `Sources collected ${data.collected}`;
+  $('asof').textContent = `Sources collected ${day(data.collected)}`;
   $('company').innerHTML = '<option value="">All companies</option>' +
     data.companies.map(c => `<option value="${esc(c.ticker)}">${esc(c.name)}</option>`).join('');
   $('kind').addEventListener('click', e => {

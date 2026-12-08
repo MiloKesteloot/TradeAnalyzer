@@ -1,6 +1,6 @@
 # TradeAnalyzer
 
-A static site (GitHub Pages) about stock returns. **Explore** (`index.html`, `js/main.js`) shows one stock's every buy date × sell date as a colored triangle, plus charts. **Compare** (`compare.html`, `js/compare.js`) shows three triangles side by side. New tabs are being added after these two. README.md has the user-facing details: data sources, caveats, Alpha Vantage.
+A static site (GitHub Pages) about stock returns. **Explore** (`index.html`, `js/main.js`) shows one stock's every buy date × sell date as a colored triangle, plus charts. **Compare** (`compare.html`, `js/compare.js`) shows three triangles side by side. New tabs go after these two; the first is **Sectors** (`sectors.html`, `js/sectors.js`, `css/sectors.css`), a reading list of biotech filings, trials and papers (plan in ROADMAP.md). README.md has the user-facing details: data sources, caveats, Alpha Vantage.
 
 ## Ground rules
 
@@ -55,13 +55,16 @@ The template already does everything below. Keep all of it in a new page:
 | `js/portfolio.js` | Estimated "top N biggest companies" and "S&P 500 without its top N" portfolios. |
 | `js/skeleton.js` | Shimmer helpers for loading placeholders. |
 | `js/version.js` | Footer version line, from `version.json` (filled in by GitHub Pages; that's why there is no `.nojekyll`). |
-| `scripts/fetch_data.py` | Regenerates everything in `data/` from Yahoo Finance, SEC EDGAR and FRED. Standard library only. Big diffs; coordinate before running it. |
+| `js/sectors.js` | The Sectors tab: biotech sources from `data/biotech/sources.json`. |
+| `scripts/fetch_data.py` | Regenerates the price data in `data/` from Yahoo Finance, SEC EDGAR and FRED. Standard library only. Big diffs; coordinate before running it. |
+| `scripts/fetch_biotech.py` | Regenerates `data/biotech/sources.json` (needs `SEC_CONTACT` for filings). |
 
 Data on disk:
 
 - `data/daily/index.json` plus one `data/daily/<KEY>.json` per series (compact: first log-price, then day-to-day differences).
 - `data/intraday/<KEY>.json`: finer prices for short ranges, loaded lazily by `view.js`.
 - `data/cpi.json`: monthly CPI.
+- `data/biotech/sources.json`: the Sectors tab's sources.
 
 ## Checking your work
 

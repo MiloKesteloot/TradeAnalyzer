@@ -37,6 +37,22 @@ export function placeTip(tip, html, x, y) {
 export function hideTip() { tip.hidden = true; }
 
 // ---------------------------------------------------------------- helpers
+/**
+ * Call clear() when the pointer leaves the canvas. On touch screens the browser fires
+ * pointerleave the moment the finger lifts, which would hide a tapped tooltip at once
+ * (and forget the tapped dot before its click arrives). So for touch, clear on the next
+ * tap somewhere else, or when the page scrolls, instead.
+ */
+function clearOnLeave(canvas, clear) {
+  let touched = false;
+  canvas.addEventListener('pointerdown', e => { touched = e.pointerType === 'touch'; });
+  canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') clear(); });
+  document.addEventListener('pointerdown', e => {
+    if (touched && !canvas.contains(e.target)) { touched = false; clear(); }
+  });
+  window.addEventListener('scroll', () => { if (touched) { touched = false; clear(); } }, { passive: true });
+}
+
 function setup(canvas, height) {
   const w = canvas.parentElement.clientWidth;
   const dpr = window.devicePixelRatio || 1;
@@ -211,7 +227,9 @@ export class PriceChart {
       }
       this.draw();
     });
-    canvas.addEventListener('pointerleave', () => this._leave());
+    // a touch that turned into a page scroll: forget the half-started drag
+    canvas.addEventListener('pointercancel', () => { this.drag = null; this.draw(); });
+    clearOnLeave(canvas, () => this._leave());
   }
 
   _leave() { this.hoverI = null; hideTip(); this.onHoverDate(null); this.draw(); }
@@ -418,6 +436,12 @@ export class Overview {
       this.drag = null;
       this.draw();
     });
+    // a touch that turned into a page scroll: put the window back where it was
+    canvas.addEventListener('pointercancel', () => {
+      if (this.drag && this.drag.move) { this.d.i0 = this.drag.a; this.d.i1 = this.drag.b; }
+      this.drag = null;
+      this.draw();
+    });
     canvas.addEventListener('dblclick', () => onReset());
   }
   _x(e) { return e.clientX - this.canvas.getBoundingClientRect().left; }
@@ -474,7 +498,7 @@ class HoldBase {
     this.onHold = onHold;
     canvas.addEventListener('pointermove', e => this._move(e));
     canvas.addEventListener('pointerdown', e => this._move(e)); // taps on touch screens
-    canvas.addEventListener('pointerleave', () => { this.hoverH = null; hideTip(); this.onHold(null); this.draw(); });
+    clearOnLeave(canvas, () => { this.hoverH = null; hideTip(); this.onHold(null); this.draw(); });
   }
   set(d) { this.stopSkeleton(); this.d = d; this.draw(); }
   skeletonSpec() { return { height: 200, M: HOLD_M, shape: this instanceof SpreadChart ? 'band' : 'line' }; }
@@ -586,7 +610,7 @@ export class Scatter {
     this.onPick = onPick;
     canvas.addEventListener('pointermove', e => this._move(e));
     canvas.addEventListener('pointerdown', e => { this.pointerType = e.pointerType; this._move(e); });
-    canvas.addEventListener('pointerleave', () => { this.hover = null; hideTip(); this.draw(); });
+    clearOnLeave(canvas, () => { this.hover = null; this.tapped = null; hideTip(); this.draw(); });
     canvas.addEventListener('click', () => {
       if (!this.hover || !this.hover.key) return;
       // on touch, the first tap shows the numbers; a second tap on the same dot opens it
@@ -635,6 +659,27 @@ export class Scatter {
       ctx.beginPath(); ctx.arc(xOf(p.x), yOf(p.y), 3, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(123,132,144,0.35)'; ctx.fill();
     }
+    // Labels are placed without overlapping each other or leaving the plot: each tries the
+    // right of its dot, then left, above, below, and is dropped if none fits (the dot still has
+    // its tooltip). The selected stock goes first so it always gets one.
+    const taken = [];
+    const fits = r => r.x0 >= M.l && r.x1 <= w - 2 && r.y0 >= M.t - 6 && r.y1 <= h - M.b - 2 &&
+      !taken.some(t => r.x0 < t.x1 && r.x1 > t.x0 && r.y0 < t.y1 && r.y1 > t.y0);
+    const place = (text, x, y, gap) => {
+      const tw = ctx.measureText(text).width, th = 12;
+      for (const [lx, ly, align] of [[x + gap, y, 'left'], [x - gap, y, 'right'], [x, y - gap - 4, 'center'], [x, y + gap + 4, 'center']]) {
+        const x0 = align === 'left' ? lx : align === 'right' ? lx - tw : lx - tw / 2;
+        const r = { x0: x0 - 2, x1: x0 + tw + 2, y0: ly - th / 2, y1: ly + th / 2 };
+        if (!fits(r)) continue;
+        taken.push(r);
+        ctx.textAlign = align; ctx.textBaseline = 'middle';
+        ctx.fillText(text, lx, ly);
+        return;
+      }
+    };
+    const asset = d.points.find(p => p.kind === 'asset');
+    if (asset) taken.push({ x0: xOf(asset.x) - 10, x1: xOf(asset.x) + 10, y0: yOf(asset.y) - 10, y1: yOf(asset.y) + 10 });
+
     // curves
     for (const [name, color] of [['ex', COLORS.ex], ['top', COLORS.top]]) {
       const c = d.curves[name];
@@ -646,29 +691,32 @@ export class Scatter {
         ctx.beginPath(); ctx.arc(xOf(p.x), yOf(p.y), sel ? 5.5 : 3.5, 0, Math.PI * 2);
         ctx.fillStyle = color; ctx.fill();
         ctx.strokeStyle = '#0c0e11'; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1;
-        ctx.font = MONO; ctx.fillStyle = sel ? COLORS.text : '#9aa3ad';
-        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(String(p.n), xOf(p.x) + 7, yOf(p.y));
       }
     }
-    // benchmarks + asset
-    const labeled = [];
-    for (const p of d.points.filter(p => p.kind !== 'stock')) {
+    // benchmarks + asset (dots first, so labels are drawn over every dot)
+    const marks = d.points.filter(p => p.kind !== 'stock');
+    for (const p of marks) {
       const isA = p.kind === 'asset';
       const x = xOf(p.x), y = yOf(p.y);
       ctx.beginPath(); ctx.arc(x, y, isA ? 6 : 4, 0, Math.PI * 2);
       ctx.fillStyle = isA ? COLORS.asset : '#c9ced6'; ctx.fill();
       ctx.strokeStyle = '#0c0e11'; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1;
       if (isA) { ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.strokeStyle = COLORS.asset; ctx.stroke(); }
-      // simple collision avoidance for labels
-      let ly = y;
-      while (labeled.some(l => Math.abs(l.y - ly) < 12 && Math.abs(l.x - x) < 90)) ly += 12;
-      labeled.push({ x, y: ly });
-      ctx.font = isA ? '600 11px "IBM Plex Sans", system-ui, sans-serif' : SANS;
-      ctx.fillStyle = isA ? COLORS.text : '#9aa3ad';
-      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(p.label, x + (isA ? 12 : 8), ly);
     }
+    // labels: the stock first, then the N numbers on the curves, then indexes and funds
+    if (asset) {
+      ctx.font = '600 11px "IBM Plex Sans", system-ui, sans-serif'; ctx.fillStyle = COLORS.text;
+      place(asset.label, xOf(asset.x), yOf(asset.y), 13);
+    }
+    ctx.font = MONO;
+    for (const name of ['top', 'ex']) for (const p of d.curves[name]) {
+      const sel = p.n === d.selectedN;
+      if (!sel && ![1, 5, 10, 20, 40].includes(p.n)) continue;
+      ctx.fillStyle = sel ? COLORS.text : '#9aa3ad';
+      place(String(p.n), xOf(p.x), yOf(p.y), sel ? 10 : 7);
+    }
+    ctx.font = SANS; ctx.fillStyle = '#9aa3ad';
+    for (const p of marks) if (p.kind !== 'asset') place(p.label, xOf(p.x), yOf(p.y), 8);
     if (this.hover) {
       ctx.beginPath(); ctx.arc(xOf(this.hover.x), yOf(this.hover.y), 8, 0, Math.PI * 2);
       ctx.strokeStyle = COLORS.accent; ctx.lineWidth = 1.5; ctx.stroke();

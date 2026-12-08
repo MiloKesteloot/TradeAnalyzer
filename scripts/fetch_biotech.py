@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Collects recent sources about a few biotech companies into data/biotech/sources.json,
-which the Biotech tab (biotech.html) shows.
+which the Biotech card on the Sectors tab (sectors.html) shows.
 
 Sources (free, no API key):
   - SEC EDGAR: company filings (8-K, 10-Q, 10-K and the foreign equivalents)

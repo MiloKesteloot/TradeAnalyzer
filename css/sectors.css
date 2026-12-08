@@ -1,0 +1,11 @@
+/* Sectors tab only; everything is scoped to <main class="sectors"> */
+.sectors .kpis { justify-content: flex-start; margin-top: 12px; }
+.sectors .bio-controls { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.sectors select { background: var(--panel); border: 1px solid var(--line-2); border-radius: 4px; padding: 4px 8px; }
+/* fixed height, so the placeholder rows and the loaded list take the same room */
+.sectors .bio-list { list-style: none; margin: 0; padding: 0; height: 60vh; overflow: auto; }
+.sectors .bio-list li { display: grid; grid-template-columns: 92px 52px 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.sectors .bio-date, .sectors .bio-tick { font: 12px/21px var(--mono); color: var(--text-3); }
+.sectors .bio-tick { color: var(--text-2); }
+.sectors .bio-detail { display: block; color: var(--text-3); font-size: 12px; }
+.sectors .bio-list li.bio-empty { display: block; color: var(--text-2); }

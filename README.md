@@ -44,9 +44,9 @@ Tickers that aren't bundled can be loaded in the browser from Alpha Vantage. Eac
 - Returns include reinvested dividends. They ignore taxes and fees, and ignore inflation unless "Adjust for inflation" is on. CPI comes out monthly with a delay of a few weeks, so the latest weeks are extended at the past year's pace.
 - The top-N and "S&P 500 without its top N" series are estimates. They're built from about 65 large companies and the S&P 500 index level times a fixed divisor. Company sizes before about 2008 are rougher, and companies that went bankrupt aren't included.
 
-## Biotech tab
+## Sectors tab
 
-`biotech.html` is a reading list of recent SEC filings, clinical trials and papers for a few biotech companies. It makes no investment recommendations. Collect the sources with:
+`sectors.html` groups research by industry. Its first card, Biotech sources, is a reading list of recent SEC filings, clinical trials and papers for a few biotech companies. It makes no investment recommendations. Collect the sources with:
 
 ```sh
 SEC_CONTACT=you@example.com python3 scripts/fetch_biotech.py

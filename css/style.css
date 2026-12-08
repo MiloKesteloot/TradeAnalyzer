@@ -353,3 +353,6 @@ main.wide { max-width: 2200px; }
   .hover-only { display: none !important; }
   .touch-only { display: inline; }
 }
+
+/* Explore's header is the crowded one: drop the date before the extra nav links push it off screen */
+@media (max-width: 1460px) { .top:has(> .picker) > .asof { display: none; } }

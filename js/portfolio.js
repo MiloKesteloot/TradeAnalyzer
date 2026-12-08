@@ -9,6 +9,9 @@
 import { levels, caps, universeKeys, meta, size } from './data.js';
 
 export const NMAX = 40;
+
+/** The stored series these portfolios are computed from (for data.ensure). */
+export const portfolioNeeds = () => [...universeKeys(), '_GSPC', 'SPX'];
 export const DIVISOR_B = 8.6; // total S&P 500 size in $B ≈ index level × 8.6
 
 let members = null; // per day: array of {k, cap, r} sorted by cap desc

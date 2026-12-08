@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Builds data/prices.json for the static site.
+Builds data/daily/ (an index plus one file per series) for the static site.
 
 Sources (all free, no API key):
   - Yahoo Finance chart API: daily prices (split-adjusted close and
@@ -31,7 +31,8 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "data", "prices.json")
+DAILY_DIR = os.path.join(ROOT, "data", "daily")
+OUT = os.path.join(DAILY_DIR, "index.json")
 INTRADAY_DIR = os.path.join(ROOT, "data", "intraday")
 CPI_OUT = os.path.join(ROOT, "data", "cpi.json")
 # CPI for all urban consumers, all items, seasonally adjusted (monthly, 1947 onward)
@@ -456,6 +457,33 @@ def fetch_intraday():
         }, f, separators=(",", ":"))
 
 
+def write_daily(out):
+    """Split the daily data into a small index plus one file per series.
+
+    The page loads only the index and the series it is showing, so the first
+    view doesn't wait for every stock's history. The index keeps everything the
+    page needs without the prices: names, kinds, start slots, and each company's
+    latest estimated size (for sorting the stock list).
+    """
+    os.makedirs(DAILY_DIR, exist_ok=True)
+    meta = {}
+    for key, e in out["series"].items():
+        m = {k: v for k, v in e.items() if k not in ("d", "k")}
+        if e.get("k"):
+            # latest size = last price level times the last size factor
+            m["cap"] = sig(math.exp(sum(e["d"]) / LOG_SCALE) * e["k"][(len(e["d"]) - 1) // K_STEP], 4)
+        meta[key] = m
+        with open(os.path.join(DAILY_DIR, key + ".json"), "w", encoding="utf-8") as f:
+            json.dump({k: e[k] for k in ("d", "k") if k in e}, f, separators=(",", ":"))
+    for name in os.listdir(DAILY_DIR):  # series that were dropped from the lists
+        if name.endswith(".json") and name != "index.json" and name[:-5] not in meta:
+            os.remove(os.path.join(DAILY_DIR, name))
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump({**out, "series": meta}, f, separators=(",", ":"))
+    total = sum(os.path.getsize(os.path.join(DAILY_DIR, n)) for n in os.listdir(DAILY_DIR))
+    print(f"Wrote {DAILY_DIR} ({len(meta)} series, {total / 1e6:.1f} MB; index {os.path.getsize(OUT) / 1e3:.0f} KB)")
+
+
 def main():
     nd = n_days()
     series = {}
@@ -544,10 +572,7 @@ def main():
         "kStep": K_STEP,
         "series": series,
     }
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(out, f, separators=(",", ":"))
-    print(f"Wrote {OUT} ({os.path.getsize(OUT) / 1e6:.1f} MB, {len(series)} series)")
+    write_daily(out)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import { PriceChart, Overview, WinChart, SpreadChart, Scatter, COLORS, showTip, 
 import { makeCellFn, seriesStats, byHold, triangleSummary, autoDomain } from './stats.js';
 import { drawLegend } from './legend.js';
 import { createPicker, defaultGroups, loadCachedAV, onAVUpdate, refreshAV, isRefreshing, ago } from './picker.js';
-import { topLevels, exLevels, topNames, NMAX } from './portfolio.js';
+import { topLevels, exLevels, topNames, portfolioNeeds, NMAX } from './portfolio.js';
 import { fmtDate, fmtPct, fmtGain, fmtMoney, fmtCap, fmtYear } from './format.js';
 import { RES, SPANS, flatBand, getView, pickView, spanAvailable, hasIntraday, loadIntraday, loadIntradayIndex, loadCpi, cpiAvailable, setReal } from './view.js';
 import { showVersion } from './version.js';
@@ -43,14 +43,14 @@ D.registerVirtual('@top',
     desc: `Only the ${state.topN} biggest companies in the S&P 500, re-checked daily` +
       (state.weighting === 'equal' ? ', with equal money in each.' : ', weighted by size.') + ' Estimated.',
   }),
-  () => topLevels(state.topN, state.weighting));
+  () => topLevels(state.topN, state.weighting), portfolioNeeds);
 D.registerVirtual('@ex',
   () => ({
     name: `S&P ${500 - state.topN}`,
     kind: 'custom',
     desc: `The S&P 500 with its ${state.topN} biggest ${state.topN === 1 ? 'company' : 'companies'} removed. Estimated.`,
   }),
-  () => exLevels(state.topN));
+  () => exLevels(state.topN), portfolioNeeds);
 
 const nameOf = k => D.meta(k).name;
 
@@ -186,6 +186,13 @@ function update() {
   const id = ++reqId;
   setReal(state.real);
   const again = () => { if (id === reqId) update(); };
+  // this stock's and the benchmark's daily prices come first; until they land,
+  // keep showing what's there (the loading placeholders, on the first visit)
+  const need = [state.asset, state.bench];
+  if (!D.loaded(need)) {
+    D.ensure(need).then(again, e => { if (id === reqId) loadFailed(e); });
+    return;
+  }
   const rel = state.relative && state.bench !== state.asset;
   const pv = pickView(rel ? [state.asset, state.bench] : [state.asset],
     { span: state.range ? null : state.span, range: state.range });
@@ -311,13 +318,18 @@ function riskSkeleton() {
 }
 
 // ------------------------------------------------------------ title + kpis
+function loadFailed(e) {
+  $('assetName').textContent = 'Couldn’t load prices';
+  $('assetBlurb').textContent = `${e.message}. Check your connection and reload the page.`;
+}
+
 function renderTitle() {
   const m = D.meta(state.asset);
   $('assetTicker').textContent = state.asset.startsWith('@') ? 'CUSTOM PORTFOLIO'
     : m.kind === 'bench' ? 'INDEX / FUND' : state.asset;
   $('assetName').textContent = m.name;
   let blurb = m.desc || '';
-  if (!blurb && m.k) {
+  if (!blurb && m.cap) {
     const c = D.latestCap(state.asset);
     blurb = `Estimated company size today: ${fmtCap(c)}. Data since ${fmtYear(m.s)}.`;
   } else if (!blurb) blurb = `Data since ${fmtYear(m.s)}.`;
@@ -529,9 +541,22 @@ function renderHold() {
 // ------------------------------------------------------------ risk / reward
 // The risk section sits below the fold and takes a while to compute, so it is
 // drawn just after the next paint: the top of the page fills in first.
+// It needs every index and big company, which is most of the price data, so it
+// downloads them only after the top of the page is showing.
 let riskQueued = false;
+const riskNeeds = () => [state.asset, state.bench, ...D.allKeys().filter(k => {
+  const m = D.meta(k);
+  return m.kind === 'bench' || m.kind === 'hidden' || m.cap;
+})];
 function queueRisk() {
   if (riskQueued) return;
+  const need = riskNeeds();
+  if (!D.loaded(need)) {
+    D.ensure(need).then(queueRisk, e => {
+      $('riskSub').textContent = `Couldn't load the prices this section needs. ${e.message}`;
+    });
+    return;
+  }
   riskQueued = true;
   requestAnimationFrame(() => setTimeout(() => { riskQueued = false; renderRisk(); }));
 }
@@ -561,7 +586,7 @@ function renderRisk() {
     if (m.kind === 'bench') {
       const p = pt(k, 'bench', m.name, day.levels(k));
       if (p) points.push(p); else missing.push(`${m.name} (from ${fmtYear(m.s)})`);
-    } else if (m.k) {
+    } else if (m.cap) {
       const p = pt(k, 'stock', m.name, day.levels(k));
       if (p) points.push(p);
     }

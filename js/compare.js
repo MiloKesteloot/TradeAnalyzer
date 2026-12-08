@@ -6,7 +6,7 @@ import { Triangle } from './triangle.js';
 import { makeCellFn, seriesStats, triangleSummary, domainSamples, domainFrom } from './stats.js';
 import { createPicker, defaultGroups, loadCachedAV, onAVUpdate } from './picker.js';
 import { drawLegend } from './legend.js';
-import { topLevels, exLevels } from './portfolio.js';
+import { topLevels, exLevels, portfolioNeeds } from './portfolio.js';
 import { showTip, hideTip } from './charts.js';
 import { fmtDate, fmtPct, fmtGain } from './format.js';
 import { RES, SPANS, flatBand, pickView, spanAvailable, hasIntraday, loadIntradayIndex, loadCpi, cpiAvailable, setReal } from './view.js';
@@ -24,7 +24,7 @@ for (const [key, name, desc, fn] of [
   ['@ex:1', 'S&P 499', 'The S&P 500 minus its single biggest company. Estimated.', () => exLevels(1)],
   ['@ex:10', 'S&P 490', 'The S&P 500 minus its 10 biggest companies. Estimated.', () => exLevels(10)],
 ]) {
-  D.registerVirtual(key, () => ({ name, kind: 'custom', desc }), fn);
+  D.registerVirtual(key, () => ({ name, kind: 'custom', desc }), fn, portfolioNeeds);
   CUSTOM.push(key);
 }
 
@@ -143,6 +143,14 @@ function update() {
   setReal(state.real);
   const again = () => { if (id === reqId) update(); };
   const needs = k => (isRel(k) ? [k, state.bench] : [k]);
+  // each panel's daily prices are downloaded on demand; draw once they're all here
+  const want = [...state.keys, state.bench];
+  if (!D.loaded(want)) {
+    D.ensure(want).then(again, e => {
+      if (id === reqId) $('asof').textContent = `Couldn't load prices. ${e.message}`;
+    });
+    return;
+  }
 
   // Same dates everywhere: one view for all panels, spanning every panel's data.
   // Otherwise each panel picks its own (a stock without fine data stays daily).

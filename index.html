@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="booting">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +10,20 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/style.css">
+<!-- Hold the first paint until the script has drawn the loading placeholders, so the page
+     never shows its bare, unsized layout. Preloading lets every module download at once. -->
+<script type="module" src="js/main.js" blocking="render"></script>
+<link rel="modulepreload" href="js/data.js">
+<link rel="modulepreload" href="js/view.js">
+<link rel="modulepreload" href="js/format.js">
+<link rel="modulepreload" href="js/colors.js">
+<link rel="modulepreload" href="js/stats.js">
+<link rel="modulepreload" href="js/skeleton.js">
+<link rel="modulepreload" href="js/triangle.js">
+<link rel="modulepreload" href="js/legend.js">
+<link rel="modulepreload" href="js/charts.js">
+<link rel="modulepreload" href="js/picker.js">
+<link rel="modulepreload" href="js/portfolio.js">
 </head>
 <body>
 <header class="top">
@@ -22,7 +36,10 @@
   </div>
 
   <div class="seg ranges" id="ranges" role="group" aria-label="Date range">
-    <button data-y="0">All</button><button data-y="20">20Y</button><button data-y="10">10Y</button><button data-y="5">5Y</button><button data-y="2">2Y</button>
+    <button data-span="1d">1D</button><button data-span="1w">1W</button><button data-span="1mo">1M</button><button data-span="6mo">6M</button><button data-span="1y">1Y</button><button data-span="2y">2Y</button><button data-span="5y">5Y</button><button data-span="10y">10Y</button><button data-span="20y">20Y</button><button data-span="all">All</button>
+  </div>
+  <div class="custom-range" id="customRange" title="Pick any start and end date">
+    <input type="date" id="from" aria-label="From date"><span>→</span><input type="date" id="to" aria-label="To date">
   </div>
 
   <div class="asof" id="asof"></div>
@@ -70,15 +87,16 @@
         </div>
         <div class="ctl">
           <label class="ctl-l" for="band">Call it flat (gray) within <b id="bandVal"></b></label>
-          <input type="range" id="band" min="0" max="10" step="0.5">
+          <input type="range" id="band" min="0" max="10" step="0.5" value="2">
         </div>
         <div class="ctl">
           <label class="ctl-l" for="contrast">Color intensity</label>
-          <input type="range" id="contrast" min="-1.2" max="1.2" step="0.05">
+          <input type="range" id="contrast" min="-1.2" max="1.2" step="0.05" value="0">
         </div>
         <div class="ctl checks">
-          <label class="check"><input type="checkbox" id="guides"> <span>Holding-time guide lines</span></label>
+          <label class="check"><input type="checkbox" id="guides" checked> <span>Holding-time guide lines</span></label>
           <label class="check"><input type="checkbox" id="cb"> <span>Colorblind-friendly colors</span></label>
+          <label class="check" title="Show every price in today's dollars, so a gain means you could buy more stuff, not just that you had more dollars."><input type="checkbox" id="real"> <span>Adjust for inflation</span></label>
         </div>
       </div>
     </aside>
@@ -86,7 +104,7 @@
 
   <section class="card">
     <div class="card-h">
-      <h2>Growth of $1,000</h2>
+      <h2 id="growthTitle">Growth of $1,000</h2>
       <span class="sub hover-only"><b>Click</b> a date to buy, then click a later date to sell. Drag across to zoom. Drag the strip below to pan; double-click it to reset.</span><span class="sub touch-only"><b>Tap</b> a date to buy, then tap a later date to sell. Swipe sideways across the chart to zoom; use the date buttons up top to reset.</span>
       <div class="key" id="priceKey"></div>
     </div>
@@ -128,7 +146,7 @@
       <div class="risk-side">
         <div class="ctl">
           <label class="ctl-l" for="topN">Biggest companies: <b id="topNVal"></b></label>
-          <input type="range" id="topN" min="1" max="40" step="1">
+          <input type="range" id="topN" min="1" max="40" step="1" value="10">
         </div>
         <div class="ctl">
           <label class="ctl-l">Within those, split money</label>
@@ -165,7 +183,8 @@
       </div>
       <div>
         <h3>Fine print</h3>
-        <p>All returns assume dividends are reinvested. No taxes, fees, or inflation. Prices are daily closing prices.</p>
+        <p>All returns assume dividends are reinvested. No taxes or fees. Inflation is ignored unless you tick <b>Adjust for inflation</b>, which divides every price by US consumer prices (the monthly CPI), so numbers are in today’s dollars. Ranges of a year or more use daily closing prices.</p>
+        <p>Shorter ranges use finer prices: hourly for 6M and 1Y, every 5 minutes for 1W and 1M, every minute for 1D, in New York time during regular trading hours. These don't include dividends, and "1D" is the last trading day before the data was refreshed.</p>
         <p>The top-N portfolios and "S&amp;P 500 without its top N" are <b>estimates</b> built from about 65 big companies and their filed share counts. Before ~2008, company sizes are rougher. Companies that went bust (Enron, Lehman…) aren't included.</p>
         <p>This shows what <i>would have</i> happened. It doesn't predict anything.</p>
       </div>
@@ -191,6 +210,5 @@
 </dialog>
 
 <div id="tip" class="tip" hidden></div>
-<script type="module" src="js/main.js"></script>
 </body>
 </html>

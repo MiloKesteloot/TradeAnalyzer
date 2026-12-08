@@ -11,7 +11,7 @@ function valueLabel(v) {
 
 /**
  * els: { bar: <canvas>, ticks: element, cap: element|null }
- * o:   { domain {neg,pos}, colorblind, band (percent), relative, metric, benchName }
+ * o:   { domain {neg,pos}, colorblind, band (percent), relative, metric, real, benchName }
  */
 export function drawLegend(els, o) {
   const cv = els.bar;
@@ -41,6 +41,6 @@ export function drawLegend(els, o) {
     const what = o.metric === 'annual' ? 'Gain per year' : 'Total gain';
     els.cap.textContent = o.relative
       ? `${what} compared with ${o.benchName}. Green = beat it, red = trailed it.`
-      : `${what}, buy to sell, dividends reinvested.` + (o.band ? ` Gray = within ±${o.band}%.` : '');
+      : `${what}${o.real ? ' after inflation' : ''}, buy to sell, dividends reinvested.` + (o.band ? ` Gray = within ±${o.band}%.` : '');
   }
 }

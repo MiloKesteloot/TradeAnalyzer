@@ -7,6 +7,8 @@ Sources (all free, no API key):
     dividend-adjusted close), plus split events.
   - Yahoo fundamentals timeseries: latest total share count.
   - SEC EDGAR XBRL API: historical share counts (roughly 2007 onward).
+  - FRED (St. Louis Fed): monthly US consumer prices (CPI), for the
+    "adjust for inflation" option. Written to data/cpi.json.
 
 Everything is put on a trading-day grid: one slot per weekday (Mon-Fri)
 starting at GRID_START. Market holidays repeat the previous day's value.
@@ -30,6 +32,14 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data", "prices.json")
+INTRADAY_DIR = os.path.join(ROOT, "data", "intraday")
+CPI_OUT = os.path.join(ROOT, "data", "cpi.json")
+# CPI for all urban consumers, all items, seasonally adjusted (monthly, 1947 onward)
+CPI_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL"
+
+# Intraday resolutions: (name, Yahoo interval, how far back Yahoo keeps it)
+INTRADAY = [("1m", "1m", "7d"), ("5m", "5m", "60d"), ("1h", "60m", "730d")]
+INTRADAY_LOG_SCALE = 100000  # finer than daily: minute moves are tiny
 GRID_START = dt.date(1984, 12, 31)  # a Monday
 PER_YEAR = 261                        # weekdays per year
 LOG_SCALE = 10000                     # price precision: 0.01%
@@ -349,6 +359,103 @@ def shares_on_grid(start, length, points, latest):
 
 # ---------------------------------------------------------------------------
 
+def yahoo_intraday(symbol, interval, rng):
+    url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.request.quote(symbol)}"
+           f"?range={rng}&interval={interval}&includePrePost=false")
+    d = http_json(url, YAHOO_UA)
+    if not d or not d.get("chart", {}).get("result"):
+        return []
+    r = d["chart"]["result"][0]
+    ts = r.get("timestamp") or []
+    close = (r["indicators"]["quote"][0].get("close")) or []
+    return [(t, c) for t, c in zip(ts, close) if c is not None and c > 0]
+
+
+def encode_intraday(rows):
+    """{t0: first unix time, dt: minutes between bars, d: log-price deltas}."""
+    ts = [t for t, _ in rows]
+    ints = [round(math.log(c) * INTRADAY_LOG_SCALE) for _, c in rows]
+    return {
+        "t0": ts[0],
+        "dt": [(b - a) // 60 for a, b in zip(ts, ts[1:])],
+        "d": [ints[0]] + [b - a for a, b in zip(ints, ints[1:])],
+    }
+
+
+def fetch_cpi():
+    """Monthly CPI as {"start": "YYYY-MM", "v": [index values...]}, one value per month."""
+    text = None
+    for k in range(4):
+        try:
+            # no custom user agent: FRED stalls on browser-like or unknown ones, but answers Python's default
+            req = urllib.request.Request(CPI_URL)
+            with urllib.request.urlopen(req, timeout=30) as r:
+                text = r.read().decode("utf-8")
+            break
+        except Exception as e:  # network hiccup
+            print(f"  ! CPI download failed ({e}), retrying", file=sys.stderr)
+            time.sleep(1.5 * (k + 1))
+    if not text:
+        print("  ! skipping CPI: could not download it", file=sys.stderr)
+        return
+    rows = []
+    for line in text.strip().splitlines()[1:]:
+        date, _, value = line.partition(",")
+        try:
+            rows.append((date[:7], float(value)))
+        except ValueError:
+            continue  # "." marks a month with no value yet
+    if not rows:
+        print("  ! skipping CPI: no values in the download", file=sys.stderr)
+        return
+    out = {
+        "source": "US CPI-U, all items, seasonally adjusted (FRED series CPIAUCSL)",
+        "start": rows[0][0],
+        "v": [round(v, 3) for _, v in rows],
+    }
+    with open(CPI_OUT, "w", encoding="utf-8") as f:
+        json.dump(out, f, separators=(",", ":"))
+    print(f"Wrote {CPI_OUT} ({len(rows)} months, {rows[0][0]} to {rows[-1][0]})")
+
+
+def fetch_intraday():
+    """One small file per series in data/intraday/, loaded by the page only when zooming in."""
+    symbols = {"SPX": S_AND_P_PRICE}  # intraday S&P uses the price index (dividends don't matter that short)
+    for sym, key, _, _ in BENCHMARKS:
+        symbols.setdefault(key, sym)
+    for sym, _, _ in UNIVERSE:
+        symbols[sym] = sym
+    for sym, _ in EXTRAS:
+        symbols[sym] = sym
+    os.makedirs(INTRADAY_DIR, exist_ok=True)
+    index = {}
+    print("Intraday")
+    for key, sym in symbols.items():
+        out = {}
+        for name, interval, rng in INTRADAY:
+            rows = yahoo_intraday(sym, interval, rng)
+            time.sleep(0.2)
+            if len(rows) >= 20:
+                out[name] = encode_intraday(rows)
+        if not out:
+            print(f"  {key}: none")
+            continue
+        with open(os.path.join(INTRADAY_DIR, key + ".json"), "w", encoding="utf-8") as f:
+            json.dump(out, f, separators=(",", ":"))
+        index[key] = sorted(out)
+        print(f"  {key}: {', '.join(f'{n} x{len(v['d'])}' for n, v in out.items())}")
+    if "SPX" not in index:
+        print("No intraday S&P data; leaving the old intraday index alone.", file=sys.stderr)
+        return
+    with open(os.path.join(INTRADAY_DIR, "index.json"), "w", encoding="utf-8") as f:
+        json.dump({
+            "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+            "logScale": INTRADAY_LOG_SCALE,
+            "clock": "SPX",
+            "keys": index,
+        }, f, separators=(",", ":"))
+
+
 def main():
     nd = n_days()
     series = {}
@@ -444,4 +551,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--cpi-only" in sys.argv:
+        fetch_cpi()
+        sys.exit()
+    if "--intraday-only" not in sys.argv:
+        main()
+        fetch_cpi()
+    if "--daily-only" not in sys.argv:
+        fetch_intraday()

@@ -5,8 +5,7 @@
 // triangle; the diagonal is "sold right after buying".
 
 import { getScale, lutIndex, toT } from './colors.js';
-import { PER_YEAR } from './data.js';
-import { timeTicks } from './format.js';
+import { drawShimmer, startShimmer } from './skeleton.js';
 
 const M = { l: 58, r: 12, t: 14, b: 40 };
 const FONT = '11px "IBM Plex Mono", ui-monospace, monospace';
@@ -25,6 +24,7 @@ export class Triangle {
     this.buy = null;
     this.ext = null;
     this.holdHighlight = null;
+    this.skel = null; // running skeleton animation, if loading
     canvas.addEventListener('pointermove', e => this._move(e));
     canvas.addEventListener('pointerleave', () => { this.hover = null; this.onHover(null, null); this.drawOverlay(); });
     canvas.addEventListener('click', e => {
@@ -48,12 +48,16 @@ export class Triangle {
     const hs = Math.round(S * dpr);
     this.heat.width = hs;
     this.heat.height = hs;
+    if (this.skel) this.skel.draw(); // resizing cleared the canvas
   }
 
   /**
-   * p: { i0, i1, cell(i,j)->value, domain {neg, pos}, band (simple return), scale name, guides }
+   * p: { i0, i1, cell(i,j)->value, domain {neg, pos}, band (simple return), scale name,
+   *      ticks [{i, label, minor}], guides [[slots, label]] | null, badge: text | null,
+   *      start: first slot with prices if later than i0 (younger stock) | null, startLabel }
    */
   render(p) {
+    this.stopSkeleton();
     this.p = p;
     const hs = this.heat.width;
     const hctx = this.heat.getContext('2d');
@@ -142,6 +146,7 @@ export class Triangle {
     ctx.beginPath(); ctx.moveTo(M.l, M.t + S); ctx.lineTo(M.l + S, M.t);
     ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.stroke();
 
+    if (p.start != null) this._startNote();
     this._axes();
     if (p.guides) this._guides();
 
@@ -160,6 +165,52 @@ export class Triangle {
     if (this.pin) this._marker(this.pin, true);
     if (this.ext && !this.hover) this._marker(this.ext, false);
     if (this.hover) this._marker(this.hover, false);
+    if (p.badge) this._badge(p.badge);
+  }
+
+  /**
+   * A stock younger than the window: shade the time before it traded, mark its
+   * first day, and point out the (possibly tiny) corner that has its trades.
+   */
+  _startNote() {
+    const ctx = this.ctx, S = this.S, p = this.p;
+    const n = p.i1 - p.i0 + 1;
+    const x0 = M.l + (p.start - p.i0) / n * S; // left edge of the first trading day
+    const y0 = M.t + S - (p.start - p.i0) / n * S;
+    // the empty part: everything bought before it started trading
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(M.l, M.t + S); ctx.lineTo(M.l, M.t); ctx.lineTo(x0, M.t); ctx.lineTo(x0, y0); ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.025)';
+    ctx.fill();
+    ctx.restore();
+    // its first day, as a buy date (vertical) and a sell date (horizontal)
+    ctx.save();
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = 'rgba(224,179,81,0.7)';
+    ctx.beginPath(); ctx.moveTo(x0, M.t); ctx.lineTo(x0, y0); ctx.stroke();
+    ctx.restore();
+    // too small to see: ring the corner that has its trades
+    const size = M.l + S - x0;
+    if (size < 26) {
+      const cx = M.l + S - size / 3, cy = M.t + size / 3;
+      ctx.strokeStyle = '#e0b351'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+    // a note in the empty part, if there's room
+    if (x0 - M.l > 170) {
+      // middle of the empty area, a third of the way in from the left
+      const off = (x0 - M.l) * 0.36;
+      const tx = M.l + off, ty = M.t + (S - off) * 0.45;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '500 14px "IBM Plex Sans", system-ui, sans-serif';
+      ctx.fillStyle = '#7b8490';
+      ctx.fillText('Not trading yet', tx, ty);
+      ctx.font = '12px "IBM Plex Sans", system-ui, sans-serif';
+      ctx.fillStyle = '#5d6672';
+      ctx.fillText(p.startLabel + (size < 0.3 * S ? '  ↗' : ''), tx, ty + 20);
+    }
   }
 
   _axes() {
@@ -167,7 +218,7 @@ export class Triangle {
     ctx.font = FONT;
     ctx.fillStyle = '#7b8490';
     ctx.strokeStyle = '#2d333c';
-    for (const t of timeTicks(this.p.i0, this.p.i1, 12)) {
+    for (const t of this.p.ticks) {
       const x = this.xOf(t.i), y = this.yOf(t.i);
       const len = t.minor ? 2 : 4;
       ctx.beginPath(); ctx.moveTo(x, M.t + S); ctx.lineTo(x, M.t + S + len); ctx.stroke();
@@ -191,11 +242,77 @@ export class Triangle {
   }
 
   _guides() {
-    const n = this.p.i1 - this.p.i0 + 1;
-    const opts = [[0.25, '3mo'], [0.5, '6mo'], [1, '1y'], [2, '2y'], [5, '5y'], [10, '10y'], [20, '20y'], [30, '30y']]
-      .filter(([y]) => y * PER_YEAR < n * 0.9 && y * PER_YEAR > n * 0.04);
-    const pick = opts.length > 3 ? opts.filter((_, k) => k % 2 === opts.length % 2) : opts;
-    for (const [y, label] of pick) this._holdLine(Math.round(y * PER_YEAR), 'rgba(255,255,255,0.85)', false, `${label} hold`);
+    for (const [h, label] of this.p.guides) this._holdLine(h, 'rgba(255,255,255,0.85)', false, `${label} hold`);
+  }
+
+  /** Small pill in the empty corner, e.g. "Loading 1-minute detail…". */
+  _badge(text) {
+    const ctx = this.ctx, S = this.S;
+    ctx.save();
+    ctx.font = '500 11px "IBM Plex Sans", system-ui, sans-serif';
+    const tw = ctx.measureText(text).width;
+    const x = M.l + S - tw - 30, y = M.t + S - 34;
+    ctx.fillStyle = 'rgba(22,26,31,0.95)';
+    ctx.strokeStyle = '#2d333c';
+    ctx.beginPath(); ctx.roundRect(x, y, tw + 22, 22, 11); ctx.fill(); ctx.stroke();
+    // little spinner dot that pulses with time
+    const a = 0.45 + 0.45 * Math.sin(performance.now() / 220);
+    ctx.fillStyle = `rgba(224,179,81,${a})`;
+    ctx.beginPath(); ctx.arc(x + 10, y + 11, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c9ced6';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + 17, y + 11.5);
+    ctx.restore();
+  }
+
+  // ---- loading skeleton -----------------------------------------------------
+  // Drawn with the same size and margins as the real chart, so the finished
+  // triangle appears exactly where its placeholder was.
+  skeleton() {
+    this.p = null;
+    this.hover = null;
+    if (this.skel) { this.skel.draw(); return; } // the canvas may have been resized (and so cleared) since
+    this.skel = startShimmer(t => this._skeletonFrame(t));
+  }
+
+  stopSkeleton() {
+    if (this.skel) { this.skel.stop(); this.skel = null; }
+  }
+
+  _skeletonFrame(t) {
+    const ctx = this.ctx, dpr = this.dpr, S = this.S;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    const tri = () => { ctx.beginPath(); ctx.moveTo(M.l, M.t); ctx.lineTo(M.l, M.t + S); ctx.lineTo(M.l + S, M.t); ctx.closePath(); };
+    // the filled half: soft gray blobs, like a blurred preview of a heatmap
+    ctx.save();
+    tri(); ctx.clip();
+    ctx.fillStyle = '#15191e';
+    ctx.fillRect(M.l, M.t, S, S);
+    const blobs = [[0.18, 0.2, 0.42], [0.45, 0.12, 0.3], [0.12, 0.55, 0.32], [0.35, 0.4, 0.26], [0.62, 0.22, 0.2], [0.25, 0.75, 0.18]];
+    for (const [fx, fy, fr] of blobs) {
+      const g = ctx.createRadialGradient(M.l + fx * S, M.t + fy * S, 0, M.l + fx * S, M.t + fy * S, fr * S);
+      g.addColorStop(0, 'rgba(255,255,255,0.055)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(M.l, M.t, S, S);
+    }
+    drawShimmer(ctx, M.l, M.t, S, S, t);
+    ctx.restore();
+    // the impossible half, frame and diagonal: same as the real chart
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(M.l, M.t + S); ctx.lineTo(M.l + S, M.t); ctx.lineTo(M.l + S, M.t + S); ctx.closePath(); ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+    for (let k = -S; k < S * 2; k += 7) { ctx.beginPath(); ctx.moveTo(M.l + k, M.t + S); ctx.lineTo(M.l + k + S, M.t); ctx.stroke(); }
+    ctx.restore();
+    ctx.strokeStyle = '#2d333c'; ctx.lineWidth = 1;
+    ctx.strokeRect(M.l + 0.5, M.t + 0.5, S - 1, S - 1);
+    ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif';
+    ctx.fillStyle = '#4c545f';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillText('BUY DATE →', M.l + S, M.t + S + 24);
+    ctx.save(); ctx.translate(3, M.t); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('SELL DATE →', 0, 0); ctx.restore();
   }
 
   _holdLine(h, color, strong, label) {

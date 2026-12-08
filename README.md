@@ -25,12 +25,15 @@ Then open http://localhost:8000. Opening `index.html` directly from disk won't w
 
 - Daily closing prices with dividends reinvested, from Yahoo Finance's public chart endpoint. The file stores each day as a small change from the previous day, so it stays about 1.3 MB compressed.
 - Historical share counts from SEC EDGAR, used to estimate company sizes for the top-N portfolios.
+- Monthly US consumer prices (CPI-U, seasonally adjusted, series CPIAUCSL) from FRED, in `data/cpi.json`. These power the "Adjust for inflation" option, which divides every price by CPI so all numbers are in today's dollars.
 
-To refresh the data, run `python scripts/fetch_data.py` and commit the updated `data/prices.json`. It takes a few minutes. To add or remove tickers, edit the `UNIVERSE`, `EXTRAS`, or `BENCHMARKS` lists at the top of the script.
+- Intraday prices for the short ranges, in `data/intraday/` (one small file per ticker): every minute for the last ~7 trading days, every 5 minutes for ~60 days, and hourly back to early 2024. These are raw trade prices without dividends, during regular New York trading hours. The page only downloads a ticker's file when a short range needs it, and shows the daily version until it arrives.
 
-Tickers that aren't bundled can be loaded in the browser from Alpha Vantage. Each visitor needs their own free API key, which is stored in their browser only.
+To refresh the data, run `python scripts/fetch_data.py` and commit the updated `data/` folder. It takes a few minutes. Use `--daily-only`, `--intraday-only`, or `--cpi-only` to refresh just one part. "1D" always means the last trading day before the most recent refresh. To add or remove tickers, edit the `UNIVERSE`, `EXTRAS`, or `BENCHMARKS` lists at the top of the script.
+
+Tickers that aren't bundled can be loaded in the browser from Alpha Vantage. Each visitor needs their own free API key, which is stored in their browser only. Type a ticker (or a company name) and pick "Load from Alpha Vantage". Once a key is saved, it loads right away. The text is tried as a ticker first; if Alpha Vantage doesn't know it, one name search picks the best match (US listings first). The free tier allows 25 requests a day: loading by ticker uses three (weekly prices for the whole history, daily prices for about the last 100 trading days, and the company name), and a name that isn't a ticker costs one or two more. A loaded ticker is kept in the browser, so opening it again costs nothing. Nothing is requested while typing.
 
 ## Caveats
 
-- Returns include reinvested dividends. They ignore taxes, fees, and inflation.
+- Returns include reinvested dividends. They ignore taxes and fees, and ignore inflation unless "Adjust for inflation" is on. CPI comes out monthly with a delay of a few weeks, so the latest weeks are extended at the past year's pace.
 - The top-N and "S&P 500 without its top N" series are estimates. They're built from about 65 large companies and the S&P 500 index level times a fixed divisor. Company sizes before about 2008 are rougher, and companies that went bankrupt aren't included.

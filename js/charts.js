@@ -2,8 +2,8 @@
 // charts, and the risk/reward scatter. Hand-rolled to keep the page
 // dependency-free and fast.
 
-import { PER_YEAR } from './data.js';
-import { fmtDate, fmtMoney, fmtPct, fmtHold, timeTicks } from './format.js';
+import { fmtMoney, fmtPct } from './format.js';
+import { drawShimmer, startShimmer, wiggle } from './skeleton.js';
 
 export const COLORS = {
   asset: '#338ced',
@@ -67,8 +67,61 @@ function niceLog(min, max) {
   return out;
 }
 
-function yearTicks(i0, i1) {
-  return timeTicks(i0, i1, 10).filter(t => !t.minor);
+function majorTicks(view, i0, i1, max = 10) {
+  return view.ticks(i0, i1, max).filter(t => !t.minor);
+}
+
+// ------------------------------------------------------------ skeletons
+// A chart's loading placeholder: the same canvas size and margins as the real
+// chart, with its gridlines and a soft made-up shape in
+// the plot area, plus a shimmer. Call set() to replace it with the real thing.
+function skeletonMixin(cls) {
+  cls.prototype.skeleton = function () {
+    this.d = null;
+    // restart rather than keep going: the size may have changed since (the shared clock keeps the sweep smooth)
+    if (this.skel) { this.skel.stop(); this.skel = null; }
+    const { height, M, shape } = this.skeletonSpec();
+    const { ctx, w, h } = setup(this.canvas, height);
+    const pw = w - M.l - M.r, ph = h - M.t - M.b;
+    this.skel = startShimmer(t => {
+      ctx.clearRect(0, 0, w, h);
+      // gridlines only; the axis labels pop in with the data
+      for (let k = 0; k <= 4 && shape !== 'strip'; k++) {
+        const y = Math.round(M.t + ph * k / 4) + 0.5;
+        ctx.strokeStyle = COLORS.grid;
+        ctx.beginPath(); ctx.moveTo(M.l, y); ctx.lineTo(w - M.r, y); ctx.stroke();
+      }
+      ctx.save();
+      ctx.beginPath(); ctx.rect(M.l, M.t, pw, ph); ctx.clip();
+      if (shape === 'line' || shape === 'band') {
+        const yAt = f => M.t + ph * (0.2 + 0.6 * (1 - wiggle(f)));
+        if (shape === 'band') {
+          ctx.beginPath();
+          for (let x = 0; x <= pw; x += 4) ctx.lineTo(M.l + x, yAt(x / pw) - ph * 0.16);
+          for (let x = pw; x >= 0; x -= 4) ctx.lineTo(M.l + x, yAt(x / pw) + ph * 0.16);
+          ctx.fillStyle = 'rgba(255,255,255,0.035)';
+          ctx.fill();
+        }
+        ctx.beginPath();
+        for (let x = 0; x <= pw; x += 3) ctx.lineTo(M.l + x, yAt(x / pw));
+        ctx.strokeStyle = '#262c34'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+        ctx.stroke(); ctx.lineWidth = 1;
+      } else if (shape === 'dots') {
+        ctx.fillStyle = '#20262d';
+        for (let k = 0; k < 40; k++) {
+          const fx = ((k * 0.618) % 1), fy = wiggle(k * 0.37) * 0.8 + 0.1 - fx * 0.25;
+          ctx.beginPath(); ctx.arc(M.l + (0.08 + fx * 0.84) * pw, M.t + (1 - fy) * ph, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (shape === 'strip') {
+        ctx.fillStyle = '#13171b'; ctx.fillRect(M.l, M.t, pw, ph);
+      }
+      drawShimmer(ctx, M.l, M.t, pw, ph, t);
+      ctx.restore();
+    });
+  };
+  cls.prototype.stopSkeleton = function () {
+    if (this.skel) { this.skel.stop(); this.skel = null; }
+  };
 }
 
 function hgrid(ctx, M, w, ys, fmt, yOf, emphasize) {
@@ -112,6 +165,7 @@ function polyline(ctx, pts, color, width = 2, dash = []) {
 // Shows what $1,000 put in on the buy date would be worth over time.
 // Click once to choose a buy date, click again to choose a sell date.
 // Drag to zoom.
+const PRICE_M = { l: 64, r: 16, t: 14, b: 26 };
 export class PriceChart {
   constructor(canvas, { onRange, onPick, onHoverDate }) {
     this.canvas = canvas;
@@ -178,7 +232,8 @@ export class PriceChart {
    *      buy, sell   : the chosen trade (sell may be null while picking),
    *      hover       : {i,j} trade hovered in the triangle, or null }
    */
-  set(d) { this.d = d; this.draw(); }
+  set(d) { this.stopSkeleton(); this.d = d; this.draw(); }
+  skeletonSpec() { return { height: 240, M: PRICE_M, shape: 'line' }; }
 
   /** The trade to show: triangle hover wins, then the chosen trade. */
   _trade() {
@@ -195,9 +250,9 @@ export class PriceChart {
     const d = this.d;
     if (!d) return;
     const { ctx, w, h } = setup(this.canvas, 240);
-    const M = (this.M = { l: 64, r: 16, t: 14, b: 26 });
+    const M = (this.M = PRICE_M);
     this.w = w;
-    const { i0, i1, A, B } = d;
+    const { i0, i1, A, B, view } = d;
     const tr = this._trade();
     const first = arr => { for (let i = i0; i <= i1; i++) if (arr[i] > 0) return i; return i0; };
     const baseI = tr && A[tr.buy] > 0 ? tr.buy : first(A);
@@ -217,7 +272,7 @@ export class PriceChart {
     this.xOf = xOf; this.yOf = yOf; this.va = va; this.vb = vb;
 
     hgrid(ctx, M, w, niceLog(lo, hi), fmtMoney, yOf);
-    xlabels(ctx, yearTicks(i0, i1), xOf, h - M.b + 8);
+    xlabels(ctx, majorTicks(view, i0, i1, Math.max(3, Math.floor((w - M.l - M.r) / 90))), xOf, h - M.b + 8);
 
     // the $1,000 starting line
     const y1000 = Math.round(yOf(1000)) + 0.5;
@@ -296,7 +351,8 @@ export class PriceChart {
 
   _tip(i, e) {
     const d = this.d;
-    const rows = [`<div class="tip-h">${fmtDate(i, true)}</div>`];
+    const fmt = (k, long) => d.view.fmt(k, long);
+    const rows = [`<div class="tip-h">${fmt(i, true)}</div>`];
     const va = this.va(i);
     const pct = v => fmtPct(v / 1000 - 1);
     if (va > 0) rows.push(`<div class="tip-r"><i style="background:${COLORS.asset}"></i>${d.aName}<b>${fmtMoney(va)} <span style="color:var(--text-3)">${pct(va)}</span></b></div>`);
@@ -304,7 +360,7 @@ export class PriceChart {
       const vb = this.vb(i);
       if (vb > 0) rows.push(`<div class="tip-r"><i class="dash" style="border-color:${COLORS.bench}"></i>${d.bName}<b>${fmtMoney(vb)} <span style="color:var(--text-3)">${pct(vb)}</span></b></div>`);
     }
-    const startNote = `$1,000 put in on ${fmtDate(this.baseI)}`;
+    const startNote = `$1,000 put in on ${fmt(this.baseI, d.view.intraday)}`;
     let note;
     if (d.buy != null && d.sell == null && !d.hover) {
       note = i > d.buy ? `If you'd sold here. ${startNote}. Click to sell here.` : `Before your buy date. Click to buy here instead.`;
@@ -319,6 +375,7 @@ export class PriceChart {
 }
 
 // ---------------------------------------------------------- range overview
+const OVERVIEW_M = { l: 64, r: 16, t: 4, b: 16 };
 export class Overview {
   constructor(canvas, { onRange, onReset }) {
     this.canvas = canvas;
@@ -366,13 +423,15 @@ export class Overview {
     return Math.round(this.d.lo + f * (this.d.hi - this.d.lo));
   }
 
-  /** d: { lo, hi (full extent), i0, i1 (window), A } */
-  set(d) { this.d = { ...d }; this.draw(); }
+  /** d: { lo, hi (full extent), i0, i1 (window), A, view } */
+  set(d) { this.stopSkeleton(); this.d = { ...d }; this.draw(); }
+  skeletonSpec() { return { height: 46, M: OVERVIEW_M, shape: 'strip' }; }
 
   draw() {
     const d = this.d;
+    if (!d) return;
     const { ctx, w, h } = setup(this.canvas, 46);
-    const M = (this.M = { l: 64, r: 16, t: 4, b: 16 });
+    const M = (this.M = OVERVIEW_M);
     this.w = w;
     this.xOf = i => M.l + (i - d.lo) / Math.max(1, d.hi - d.lo) * (w - M.l - M.r);
     this.pxPer = (w - M.l - M.r) / Math.max(1, d.hi - d.lo);
@@ -387,7 +446,7 @@ export class Overview {
     polyline(ctx, pts, '#5b6470', 1);
     ctx.font = '10px "IBM Plex Mono", ui-monospace, monospace';
     ctx.fillStyle = COLORS.faint; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
-    for (const t of yearTicks(d.lo, d.hi)) ctx.fillText(t.label, this.xOf(t.i), h - M.b + 3);
+    for (const t of majorTicks(d.view, d.lo, d.hi, Math.max(3, Math.floor((w - M.l - M.r) / 70)))) ctx.fillText(t.label, this.xOf(t.i), h - M.b + 3);
     // window
     let a = this.xOf(d.i0), b = this.xOf(d.i1);
     if (this.drag && !this.drag.move) { a = Math.min(this.drag.x0, this.drag.x1); b = Math.max(this.drag.x0, this.drag.x1); }
@@ -401,13 +460,10 @@ export class Overview {
 }
 
 // -------------------------------------------------------- holding charts
-// holding periods are in trading days
-const holdTicks = () => [
-  { v: 1, label: '1d' }, { v: 5, label: '1w' }, { v: 21, label: '1mo' }, { v: 63, label: '3mo' },
-  { v: PER_YEAR, label: '1y' }, { v: 2 * PER_YEAR, label: '2y' }, { v: 5 * PER_YEAR, label: '5y' },
-  { v: 10 * PER_YEAR, label: '10y' }, { v: 20 * PER_YEAR, label: '20y' }, { v: 30 * PER_YEAR, label: '30y' },
-];
-const SPREAD_MIN_HOLD = 63; // 3 months: shorter holds give silly per-year numbers
+// holding periods are in slots of the current view (trading days on the daily view)
+/** Shortest hold the per-year spread chart shows: 3 months. Shorter holds give silly per-year numbers. */
+export const spreadMinHold = view => 63 * view.perDay;
+const HOLD_M = { l: 52, r: 14, t: 12, b: 26 };
 
 class HoldBase {
   constructor(canvas, { onHold }) {
@@ -417,7 +473,8 @@ class HoldBase {
     canvas.addEventListener('pointerdown', e => this._move(e)); // taps on touch screens
     canvas.addEventListener('pointerleave', () => { this.hoverH = null; hideTip(); this.onHold(null); this.draw(); });
   }
-  set(d) { this.d = d; this.draw(); }
+  set(d) { this.stopSkeleton(); this.d = d; this.draw(); }
+  skeletonSpec() { return { height: 200, M: HOLD_M, shape: this instanceof SpreadChart ? 'band' : 'line' }; }
   _rows() { return this.d.rows; }
   _move(e) {
     if (!this.d || !this.xOf) return;
@@ -434,13 +491,13 @@ class HoldBase {
   }
   frame(height, ys, yFmt, hmin, emph) {
     const { ctx, w, h } = setup(this.canvas, height);
-    const M = { l: 52, r: 14, t: 12, b: 26 };
+    const M = HOLD_M;
     const hmax = this.d.maxH;
     const lx0 = Math.log(hmin), lx1 = Math.log(Math.max(hmin + 1, hmax));
     this.xOf = v => M.l + (Math.log(v) - lx0) / (lx1 - lx0) * (w - M.l - M.r);
     this.yOf = v => M.t + (1 - (v - ys.lo) / (ys.hi - ys.lo)) * (h - M.t - M.b);
     hgrid(ctx, M, w, ys.ticks, yFmt, this.yOf, emph);
-    xlabels(ctx, holdTicks().filter(t => t.v >= hmin && t.v <= hmax).map(t => ({ v: t.v, label: t.label })), this.xOf, h - M.b + 8);
+    xlabels(ctx, this.d.view.holdTicks().filter(t => t.v >= hmin && t.v <= hmax).map(t => ({ v: t.v, label: t.label })), this.xOf, h - M.b + 8);
     if (this.hoverH) {
       const x = this.xOf(this.hoverH);
       ctx.strokeStyle = 'rgba(224,179,81,0.6)';
@@ -471,7 +528,7 @@ export class WinChart extends HoldBase {
     const d = this.d;
     const b = d.bench && d.bench.find(x => x.h === r.h);
     const verb = d.relative ? `beat ${d.bName}` : 'made money';
-    return `<div class="tip-h">Held ${fmtHold(r.h)}</div>
+    return `<div class="tip-h">Held ${d.view.fmtHold(r.h)}</div>
       <div class="tip-r"><i style="background:${COLORS.asset}"></i>${d.aName} ${verb}<b>${Math.round(r.win * 100)}%</b></div>
       ${b ? `<div class="tip-r"><i class="dash" style="border-color:${COLORS.bench}"></i>${d.bName} made money<b>${Math.round(b.win * 100)}%</b></div>` : ''}
       <div class="tip-note">of the ${r.count.toLocaleString()} possible buy days</div>`;
@@ -480,18 +537,23 @@ export class WinChart extends HoldBase {
 
 /** Range of yearly returns by holding period: 10th–90th percentile band + median. */
 export class SpreadChart extends HoldBase {
-  _rows() { return this.d.rows.filter(r => r.h >= SPREAD_MIN_HOLD); }
+  _rows() { return this.d.rows.filter(r => r.h >= spreadMinHold(this.d.view)); }
   draw() {
     if (!this.d) return;
+    const minH = spreadMinHold(this.d.view);
     const rows = this._rows();
-    const bench = this.d.bench ? this.d.bench.filter(r => r.h >= SPREAD_MIN_HOLD) : null;
+    const bench = this.d.bench ? this.d.bench.filter(r => r.h >= minH) : null;
     let lo = 0, hi = 0.1;
     for (const r of rows) { lo = Math.min(lo, r.p10); hi = Math.max(hi, r.p90); }
     lo = Math.max(lo, -0.9); hi = Math.min(hi, 3);
     const ticks = niceLinear(lo, hi, 5);
     const ys = { lo: Math.min(lo, ticks[0]), hi: Math.max(hi, ticks[ticks.length - 1]), ticks };
-    const { ctx } = this.frame(200, ys, v => fmtPct(v, 0), SPREAD_MIN_HOLD, v => v === 0);
-    if (!rows.length) return;
+    const { ctx, w, h } = this.frame(200, ys, v => fmtPct(v, 0), minH, v => v === 0);
+    if (!rows.length) {
+      ctx.font = SANS; ctx.fillStyle = COLORS.axis; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Pick a window longer than 3 months to see yearly growth by holding time.', (w + HOLD_M.l) / 2, h / 2 - 6);
+      return;
+    }
     ctx.beginPath();
     rows.forEach((r, k) => { const x = this.xOf(r.h), y = this.yOf(Math.min(ys.hi, r.p90)); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
     for (let k = rows.length - 1; k >= 0; k--) ctx.lineTo(this.xOf(rows[k].h), this.yOf(Math.max(ys.lo, rows[k].p10)));
@@ -505,7 +567,7 @@ export class SpreadChart extends HoldBase {
     const d = this.d;
     const b = d.bench && d.bench.find(x => x.h === r.h);
     const lbl = d.relative ? `vs ${d.bName}, per year` : 'per year';
-    return `<div class="tip-h">Held ${fmtHold(r.h)} · ${lbl}</div>
+    return `<div class="tip-h">Held ${d.view.fmtHold(r.h)} · ${lbl}</div>
       <div class="tip-r">Typical (median)<b>${fmtPct(r.p50)}</b></div>
       <div class="tip-r">Unlucky (bottom 10%)<b>${fmtPct(r.p10)}</b></div>
       <div class="tip-r">Lucky (top 10%)<b>${fmtPct(r.p90)}</b></div>
@@ -514,6 +576,7 @@ export class SpreadChart extends HoldBase {
 }
 
 // ---------------------------------------------------------- risk/reward
+const SCATTER_M = { l: 56, r: 20, t: 14, b: 38 };
 export class Scatter {
   constructor(canvas, { onPick }) {
     this.canvas = canvas;
@@ -529,17 +592,19 @@ export class Scatter {
     });
   }
   /** d: { points:[{x,y,label,kind,key,n}], curves:{top:[], ex:[]}, selectedN } */
-  set(d) { this.d = d; this.draw(); }
+  set(d) { this.stopSkeleton(); this.d = d; this.draw(); }
+  skeletonSpec() { return { height: 380, M: SCATTER_M, shape: 'dots' }; }
 
   draw() {
     const d = this.d;
     if (!d) return;
     const { ctx, w, h } = setup(this.canvas, 380);
-    const M = { l: 56, r: 20, t: 14, b: 38 };
+    const M = SCATTER_M;
+    this.xOf = null;
     const all = [...d.points, ...d.curves.top, ...d.curves.ex];
-    if (!all.length) {
+    if (d.message || !all.length) {
       ctx.font = SANS; ctx.fillStyle = COLORS.axis; ctx.textAlign = 'center';
-      ctx.fillText('Not enough history in this date range.', w / 2, h / 2);
+      ctx.fillText(d.message || 'Not enough history in this date range.', w / 2, h / 2);
       return;
     }
     const xs = all.map(p => p.x), ysv = all.map(p => p.y);
@@ -629,3 +694,5 @@ export class Scatter {
   }
 }
 
+
+for (const cls of [PriceChart, Overview, WinChart, SpreadChart, Scatter]) skeletonMixin(cls);

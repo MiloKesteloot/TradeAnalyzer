@@ -2,16 +2,17 @@ import { PER_YEAR } from './data.js';
 
 // Number crunching shared by the charts. All "values" are log returns, so
 // adding/subtracting them is the same as multiplying/dividing growth.
+// `perYear` is how many slots make a year in the current view (daily by default).
 
-/** Value of a cell: buy on day i, sell on day j. NaN when unavailable. */
-export function makeCellFn(L, LB, mode, relative) {
+/** Value of a cell: buy at slot i, sell at slot j. NaN when unavailable. */
+export function makeCellFn(L, LB, mode, relative, perYear = PER_YEAR) {
   if (relative) {
     return mode === 'annual'
-      ? (i, j) => ((L[j] - L[i]) - (LB[j] - LB[i])) * PER_YEAR / (j - i)
+      ? (i, j) => ((L[j] - L[i]) - (LB[j] - LB[i])) * perYear / (j - i)
       : (i, j) => (L[j] - L[i]) - (LB[j] - LB[i]);
   }
   return mode === 'annual'
-    ? (i, j) => (L[j] - L[i]) * PER_YEAR / (j - i)
+    ? (i, j) => (L[j] - L[i]) * perYear / (j - i)
     : (i, j) => L[j] - L[i];
 }
 
@@ -21,10 +22,10 @@ export function covers(L, i0, i1) {
 }
 
 /** Headline numbers for one series over a window. */
-export function seriesStats(levels, i0, i1) {
+export function seriesStats(levels, i0, i1, perYear = PER_YEAR) {
   const p0 = levels[i0], p1 = levels[i1];
   if (!(p0 > 0 && p1 > 0) || i1 <= i0) return null;
-  const years = (i1 - i0) / PER_YEAR;
+  const years = (i1 - i0) / perYear;
   const growth = p1 / p0;
   let sum = 0, sum2 = 0, n = 0, peak = p0, maxDD = 0, ddPeak = i0, ddStart = i0, ddEnd = i0;
   let prev = p0;
@@ -39,7 +40,7 @@ export function seriesStats(levels, i0, i1) {
     if (dd < maxDD) { maxDD = dd; ddStart = ddPeak; ddEnd = i; }
   }
   const mean = sum / n;
-  const vol = Math.sqrt(Math.max(0, sum2 / n - mean * mean)) * Math.sqrt(PER_YEAR);
+  const vol = Math.sqrt(Math.max(0, sum2 / n - mean * mean)) * Math.sqrt(perYear);
   return {
     growth,
     total: growth - 1,
@@ -51,7 +52,7 @@ export function seriesStats(levels, i0, i1) {
   };
 }
 
-/** Holding periods (in trading days) to summarize, roughly evenly spaced on a log scale. */
+/** Holding periods (in slots) to summarize, roughly evenly spaced on a log scale. */
 export function holdSteps(n) {
   const out = new Set();
   const maxH = n - 1;
@@ -73,7 +74,7 @@ function quantile(sorted, q) {
  * For each holding period: how often it ended up positive, and the spread of
  * yearly outcomes. `pair(i, j)` returns a log return (total, not annualized).
  */
-export function byHold(pair, i0, i1) {
+export function byHold(pair, i0, i1, perYear = PER_YEAR) {
   const n = i1 - i0 + 1;
   const rows = [];
   for (const h of holdSteps(n)) {
@@ -87,7 +88,7 @@ export function byHold(pair, i0, i1) {
     }
     if (vals.length < 3) continue;
     vals.sort((a, b) => a - b);
-    const ann = v => Math.exp(v * PER_YEAR / h) - 1;
+    const ann = v => Math.exp(v * perYear / h) - 1;
     rows.push({
       h,
       count: vals.length,
@@ -102,16 +103,10 @@ export function byHold(pair, i0, i1) {
   return rows;
 }
 
-/**
- * Whole-triangle summary: share of positive cells, best and worst trades.
- * In 'annual' mode best/worst only consider holds of at least a year
- * (shorter holds produce silly annualized numbers).
- */
-export function triangleSummary(pair, i0, i1, mode) {
-  const minHold = mode === 'annual' ? PER_YEAR : 1;
+/** Whole-triangle summary: how many buy/sell pairs there are, and the share that came out ahead. */
+export function triangleSummary(pair, i0, i1) {
   let pos = 0, cnt = 0;
-  let best = -Infinity, bi = -1, bj = -1, worst = Infinity, wi = -1, wj = -1;
-  // stride keeps this fast on long histories without changing the answer much
+  // stride keeps this fast on long histories without changing the share much
   const n = i1 - i0 + 1;
   const stride = Math.max(1, Math.ceil(n / 1400));
   for (let i = i0; i < i1; i += stride) {
@@ -120,19 +115,18 @@ export function triangleSummary(pair, i0, i1, mode) {
       if (!Number.isFinite(v)) continue;
       cnt++;
       if (v > 0) pos++;
-      if (j - i < minHold) continue;
-      const s = mode === 'annual' ? v * PER_YEAR / (j - i) : v;
-      if (s > best) { best = s; bi = i; bj = j; }
-      if (s < worst) { worst = s; wi = i; wj = j; }
     }
   }
-  return { share: cnt ? pos / cnt : NaN, count: cnt, best, bi, bj, worst, wi, wj };
+  // exact count: a pair is valid when both of its dates have prices, i.e. when pair(i, i) is finite
+  let m = 0;
+  for (let i = i0; i <= i1; i++) if (Number.isFinite(pair(i, i))) m++;
+  return { share: cnt ? pos / cnt : NaN, count: m * (m - 1) / 2 };
 }
 
 /** Random sample of cell values, split into gains and (absolute) losses. */
-export function domainSamples(cell, i0, i1, mode, target = 20000) {
+export function domainSamples(cell, i0, i1, mode, perYear = PER_YEAR, target = 20000) {
   const n = i1 - i0 + 1;
-  const minHold = mode === 'annual' ? Math.min(Math.round(PER_YEAR / 2), Math.floor(n / 4)) : 1;
+  const minHold = mode === 'annual' ? Math.min(Math.round(perYear / 2), Math.floor(n / 4)) : 1;
   const pos = [], neg = [];
   let seed = 12345;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -148,13 +142,13 @@ export function domainSamples(cell, i0, i1, mode, target = 20000) {
 }
 
 /** Pick color ranges for gains and losses: a high percentile of each over random cells. */
-export function autoDomain(cell, i0, i1, mode) {
-  return domainFrom(domainSamples(cell, i0, i1, mode));
+export function autoDomain(cell, i0, i1, mode, perYear = PER_YEAR) {
+  return domainFrom(domainSamples(cell, i0, i1, mode, perYear));
 }
 
 /** Color ranges from samples (several panels' samples can be pooled to share one scale). */
 export function domainFrom({ pos, neg }) {
-  const q = a => { a.sort((x, y) => x - y); return Math.max(0.02, quantile(a, 0.92)); };
+  const q = a => { a.sort((x, y) => x - y); return Math.max(0.001, quantile(a, 0.92)); };
   const dp = pos.length >= 30 ? q(pos) : null;
   const dn = neg.length >= 30 ? q(neg) : null;
   // if one side barely exists, borrow a sensible range so its few cells still read clearly

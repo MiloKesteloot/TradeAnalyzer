@@ -218,12 +218,20 @@ export class Triangle {
     ctx.font = FONT;
     ctx.fillStyle = '#7b8490';
     ctx.strokeStyle = '#2d333c';
+    // on a narrow triangle the labels would run together: label every 2nd (3rd…) one instead
+    const majors = this.p.ticks.filter(t => !t.minor);
+    let gap = Infinity;
+    for (let k = 1; k < majors.length; k++) gap = Math.min(gap, this.xOf(majors[k].i) - this.xOf(majors[k - 1].i));
+    const need = Math.max(0, ...majors.map(t => ctx.measureText(t.label).width)) + 10;
+    const every = gap < need ? Math.ceil(need / gap) : 1;
+    let nth = 0;
     for (const t of this.p.ticks) {
       const x = this.xOf(t.i), y = this.yOf(t.i);
-      const len = t.minor ? 2 : 4;
+      const labeled = !t.minor && nth++ % every === 0;
+      const len = labeled ? 4 : 2;
       ctx.beginPath(); ctx.moveTo(x, M.t + S); ctx.lineTo(x, M.t + S + len); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(M.l - len, y); ctx.lineTo(M.l, y); ctx.stroke();
-      if (t.minor) continue;
+      if (!labeled) continue;
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       ctx.fillText(t.label, x, M.t + S + 7);
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';

@@ -87,7 +87,16 @@ b { font-weight: 600; }
 .top > .picker { min-width: 160px; }
 .custom-range input:focus { outline: none; border-color: #4a5260; color: var(--text); }
 @media (max-width: 1360px) { .asof { display: none; } .top .picker { width: 240px; } }
-@media (max-width: 1120px) { .top { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 8px; } }
+/* Too narrow for one row: two deliberate rows instead of whatever happens to wrap.
+   Row 1: brand, tabs, search (which takes the spare room). Row 2: date buttons, date boxes on the right.
+   The ::after is an invisible full-width item that forces the break. */
+@media (max-width: 1200px) and (min-width: 761px) {
+  .top:has(> .ranges) { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 8px; row-gap: 0; }
+  .top:has(> .ranges)::after { content: ''; order: 3; flex-basis: 100%; }
+  .top:has(> .ranges) > .picker { order: 2; flex: 1 1 240px; }
+  .top:has(> .ranges) > .ranges { order: 4; margin-top: 8px; }
+  .top:has(> .ranges) > .custom-range { order: 5; margin: 8px 0 0 auto; }
+}
 
 /* loading placeholders: gray bars with a slow sweep, same sizes as the text they stand in for */
 .sk {
@@ -148,6 +157,9 @@ h1 { font-size: 28px; letter-spacing: -0.01em; line-height: 1.2; }
 .legend-bar canvas { width: 100%; height: 10px; display: block; border-radius: 2px; }
 .legend-ticks { position: relative; height: 16px; font: 11px var(--mono); color: var(--text-3); }
 .legend-ticks > span { position: absolute; transform: translateX(-50%); top: 2px; white-space: nowrap; }
+/* the end labels line up with the bar's ends instead of hanging past them */
+.legend-ticks > span:first-child { transform: none; }
+.legend-ticks > span:last-child { transform: translateX(-100%); }
 .legend-cap { text-align: center; font-size: 12px; color: var(--text-3); margin-top: 4px; }
 
 .chart-wrap { width: 100%; }
@@ -263,6 +275,10 @@ footer a { color: var(--text-2); }
   /* header: not sticky (it wraps to several rows), full-width picker and date buttons */
   .top { position: static; height: auto; flex-wrap: wrap; padding: 10px 12px; gap: 10px; backdrop-filter: none; }
   .nav { margin-left: auto; }
+  /* more tabs than fit beside the brand: the tab strip scrolls sideways instead of pushing the page wider */
+  .top > .nav { flex-shrink: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .top > .nav::-webkit-scrollbar { display: none; }
+  .nav a { white-space: nowrap; }
   .picker { width: 100%; order: 3; }
   .picker input { height: 40px; font-size: 16px; } /* 16px stops iOS zooming on focus */
   .picker-menu { width: 100%; max-height: 60vh; }
@@ -303,6 +319,9 @@ footer a { color: var(--text-2); }
   .toolbar { gap: 12px; padding: 12px 10px; }
   .tb-group { flex-wrap: wrap; }
   .tb-legend { width: 100%; }
+  /* the date buttons get a full-width row, like on Explore */
+  .tb-group:has(> .ranges) { width: 100%; }
+  .tb-group > .ranges { flex: 1 1 100%; min-width: 0; }
   .cpanel { padding: 10px 8px 12px; }
   .cp-h { flex-wrap: wrap; gap: 6px; }
   .cpanel .picker { width: 100%; }

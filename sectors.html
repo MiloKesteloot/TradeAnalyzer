@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" class="booting">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sectors · TradeAnalyzer</title>
+<meta name="description" content="Research sources grouped by industry, starting with biotech.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/sectors.css">
+<!-- Right after a new version is published, the browser can mix cached old scripts with new
+     ones (GitHub Pages lets it reuse files for 10 minutes), and the imports no longer match.
+     If a script fails that way, download every script again past the cache and reload, once. -->
+<script>
+addEventListener('error', function (e) {
+  if (!(e.error instanceof SyntaxError)) return;
+  try {
+    if (Date.now() - (+sessionStorage.getItem('healed') || 0) < 60000) return;
+    sessionStorage.setItem('healed', Date.now());
+  } catch (_) { return; }
+  var urls = performance.getEntriesByType('resource').map(function (r) { return r.name; })
+    .concat([].map.call(document.querySelectorAll('script[src], link[rel=modulepreload], link[rel=stylesheet]'),
+      function (n) { return n.src || n.href; }))
+    .filter(function (u) { return u.indexOf(location.origin + '/') === 0 && /\.(js|css)(\?|$)/.test(u); });
+  Promise.all(urls.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); }))
+    .then(function () { location.reload(); });
+});
+</script>
+<!-- Hold the first paint until the script has drawn the loading placeholders. -->
+<script type="module" src="js/sectors.js" blocking="render"></script>
+<link rel="modulepreload" href="js/version.js">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img class="mark" src="icon.svg" alt="" width="22" height="22">TradeAnalyzer</div>
+  <nav class="nav"><a href="index.html">Explore</a><a href="compare.html">Compare</a><a href="sectors.html" class="on">Sectors</a></nav>
+  <div class="asof" id="asof"></div>
+</header>
+
+<main class="sectors">
+  <section class="title-row">
+    <div>
+      <h1>Sectors</h1>
+      <p class="blurb">Research sources, grouped by industry. These are reading lists, not investment advice.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>Biotech sources</h2>
+      <span class="sub">Recent filings, clinical trials and papers, newest first. Each title opens the original.</span>
+    </div>
+    <dl class="kpis" id="kpis"></dl>
+    <div class="bio-controls">
+      <div class="seg" id="kind" role="group" aria-label="Kind of source">
+        <button data-k="all">All</button><button data-k="filing">Filings</button><button data-k="trial">Trials</button><button data-k="paper">Papers</button>
+      </div>
+      <select id="company" aria-label="Company"><option value="">All companies</option></select>
+    </div>
+    <ul class="bio-list" id="list"></ul>
+  </section>
+
+  <footer>Sources: SEC EDGAR, ClinicalTrials.gov, PubMed. <span id="version"></span></footer>
+</main>
+</body>
+</html>

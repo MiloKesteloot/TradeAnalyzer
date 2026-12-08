@@ -1,0 +1,6 @@
+---
+# GitHub Pages fills this in on every push (the front matter above makes Jekyll process
+# this file). Served locally without Jekyll, it stays a template and the page says so.
+layout: null
+---
+{"commit": "{{ site.github.build_revision }}", "built": "{{ site.time | date_to_xmlschema }}"}

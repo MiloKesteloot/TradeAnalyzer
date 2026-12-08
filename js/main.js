@@ -7,6 +7,7 @@ import { createPicker, defaultGroups, loadCachedAV, onAVUpdate, refreshAV, isRef
 import { topLevels, exLevels, topNames, NMAX } from './portfolio.js';
 import { fmtDate, fmtPct, fmtGain, fmtMoney, fmtCap, fmtYear } from './format.js';
 import { RES, SPANS, flatBand, getView, pickView, spanAvailable, hasIntraday, loadIntraday, loadIntradayIndex, loadCpi, cpiAvailable, setReal } from './view.js';
+import { showVersion } from './version.js';
 
 const $ = id => document.getElementById(id);
 
@@ -727,6 +728,7 @@ async function boot() {
   $('asof').innerHTML = '<span class="sk-text">Prices through Dec 7, 2026</span>';
   $('genStamp').innerHTML = '<span class="sk-text">Last refresh: 2026-12-07 23:41 UTC.</span>';
   document.documentElement.classList.remove('booting');
+  showVersion($('version'));
   try {
     await Promise.all([D.loadData(), loadIntradayIndex(), loadCpi()]);
   } catch (e) {

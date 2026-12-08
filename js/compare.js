@@ -10,6 +10,7 @@ import { topLevels, exLevels } from './portfolio.js';
 import { showTip, hideTip } from './charts.js';
 import { fmtDate, fmtPct, fmtGain } from './format.js';
 import { RES, SPANS, flatBand, pickView, spanAvailable, hasIntraday, loadIntradayIndex, loadCpi, cpiAvailable, setReal } from './view.js';
+import { showVersion } from './version.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULTS = ['SPX', 'AAPL', 'INTC'];
@@ -373,6 +374,7 @@ async function boot() {
   $('sharedLegend').classList.add('ghost');
   $('legendTicks').innerHTML = [0, 25, 50, 75, 100].map(x => `<span style="left:${x}%"><span class="sk-text">+00%</span></span>`).join('');
   document.documentElement.classList.remove('booting');
+  showVersion($('version'));
   try {
     await Promise.all([D.loadData(), loadIntradayIndex(), loadCpi()]);
   } catch (e) {

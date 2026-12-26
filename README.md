@@ -53,3 +53,42 @@ SEC_CONTACT=you@example.com python3 scripts/fetch_biotech.py
 ```
 
 SEC requires a contact email from scripts; it is sent to SEC only and isn't saved. Then commit `data/biotech/sources.json`. To change which companies are covered, edit `COMPANIES` at the top of the script.
+
+## Research page (local only)
+
+`_research.html` compares the chance of approval a share price assumes for one drug with the chance the evidence supports. It isn't on the published site, and git ignores its data. It is a research aid, not investment advice.
+
+```sh
+SEC_CONTACT=you@example.com GEMINI_API_KEY=your-key python3 scripts/research.py
+```
+
+Then serve the site and open http://localhost:8000/_research.html. The documents are read by Google's Gemini (`gemini-3.8-flash`; set `RESEARCH_MODEL` to try another). Get a key from Google AI Studio and keep it in your environment, never in a file in the repo. Without a key, everything except reading the documents still works. A run stops at about $1 of model use; set `RESEARCH_BUDGET` to change that. Each saved claim records which model made it, so results from different models can be compared.
+
+The first run creates `data/biotech/research/theses.json`. For each drug, fill in (in millions of dollars):
+
+- `value_if_approved`: what the drug would be worth today if approved, as `low`, `mid` and `high`
+- `other_value`: what the rest of the company is worth, not counting cash
+
+Set `stage` (`phase1`, `phase2`, `phase3` or `filed`) when the trial registry is behind the news, and `stage_since` to the day the current stage began (for `filed`, the day the FDA accepted the application). Only evidence from that day on moves the estimate: older evidence is what got the drug to this stage, so history's starting rate already includes it. The page still shows it, marked as not counted. Without `stage_since`, the current trial's start date in the registry is used; for `filed` there is none, so no evidence counts until you set it.
+
+List companies that develop the drug together with the owner in `partners` (e.g. `["Regeneron"]` for nex-z). Papers by their staff count as the company's own, not as independent sources. When a stage ends, set `outcome` to e.g. `{"date": "2027-03-10", "stage": "filed", "passed": true}`, and the page starts showing how accurate the estimates have been. Then update `stage` for the next round.
+
+The evidence weights in `RULES` at the top of the script are starting guesses. Change them before looking at results, not after.
+
+### Looking for new developments
+
+```sh
+SEC_CONTACT=you@example.com GEMINI_API_KEY=your-key python3 scripts/research.py discover
+```
+
+This reads the text behind every item in `data/biotech/sources.json` (paper abstracts, trial registry entries and the press releases attached to 8-Ks; quarterly and yearly reports are skipped) and lists developments that could change what a company is worth in `data/biotech/research/candidates.json`. It's a list to review: nothing is added to `theses.json`.
+
+How a finding gets onto the list:
+
+1. **Checked.** Each finding cites 1 to 3 exact quotes. It's thrown out unless every quote is in the source and every number it uses is in one of its quotes.
+2. **Grouped into events.** Findings about the same drug and the same kind of news are one event when they are one trial readout in the same document, share a quote, report the same figures or the same exact date (such as an FDA decision date) in different documents, or are about the same trial within six months. Wording doesn't matter, so a result repeated in a press release and a paper appears once. A drug's other names count as the same drug: the `names` in `theses.json`, names a document used for it (remembered in the library), and your own lists in `data/biotech/research/names.json`, for example `[["BEAM-101", "risto-cel", "ristoglogene autogetemcel"]]`. Each event lists every name it's known by.
+3. **Graded.** Each event gets five yes/no checks: it has numbers a reader can check; it reports a result, a regulator action or a trial's status first-hand; it's tied to a named trial; more than one source reports it (the company counts once); it's recent. The grade is how many it passes. It says how solid the evidence is, not whether the news is good. Events that have neither numbers nor a first-hand report (plans, opinions) are listed under `set_aside` instead.
+
+Every document discover has seen is kept in `data/biotech/research/discover.db` (SQLite), with when it was first seen and its status: unread, read, nothing to read, not fetched yet, or old. Old documents (over a year) are past their usefulness: they aren't read and their findings don't count. Each document is read once. When a trial's registry entry is updated, it's read again and the old reading stops counting. Events seen for the first time in the latest run are marked new. The rules are in `FIND_RULES` at the top of the discover section of the script.
+
+Every item in `sources.json` comes from the company itself, so for now no event can pass the "more than one source" check. On Google's free tier each document takes one to three minutes to read, and each model allows only 20 requests a day. When a daily quota runs out, the run stops, says when it resets, and the next run carries on where it left off.

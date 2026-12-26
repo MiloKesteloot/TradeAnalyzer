@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!--
+  Local only, on purpose: the leading underscore keeps this page off the published site, and
+  the data folder's own .gitignore keeps its data out of the repo. It shows opinions about investments, so check the
+  investment adviser rules (ROADMAP.md, step 6) before renaming it or linking to it.
+-->
+<html lang="en" class="booting">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research · TradeAnalyzer</title>
+<meta name="description" content="What a share price assumes about one drug, next to the evidence.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/_research.css">
+<!-- Right after a new version is published, the browser can mix cached old scripts with new
+     ones (GitHub Pages lets it reuse files for 10 minutes), and the imports no longer match.
+     If a script fails that way, download every script again past the cache and reload, once. -->
+<script>
+addEventListener('error', function (e) {
+  if (!(e.error instanceof SyntaxError)) return;
+  try {
+    if (Date.now() - (+sessionStorage.getItem('healed') || 0) < 60000) return;
+    sessionStorage.setItem('healed', Date.now());
+  } catch (_) { return; }
+  var urls = performance.getEntriesByType('resource').map(function (r) { return r.name; })
+    .concat([].map.call(document.querySelectorAll('script[src], link[rel=modulepreload], link[rel=stylesheet]'),
+      function (n) { return n.src || n.href; }))
+    .filter(function (u) { return u.indexOf(location.origin + '/') === 0 && /\.(js|css)(\?|$)/.test(u); });
+  Promise.all(urls.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); }))
+    .then(function () { location.reload(); });
+});
+</script>
+<!-- Hold the first paint until the script has drawn the loading placeholders, so the page
+     never shows its bare, unsized layout. Preloading lets every module download at once:
+     list every module the page imports, directly or through other modules. -->
+<script type="module" src="js/_research.js" blocking="render"></script>
+<link rel="modulepreload" href="js/version.js">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img class="mark" src="icon.svg" alt="" width="22" height="22">TradeAnalyzer</div>
+  <!-- the same links, in the same order, on every page; class="on" marks this one -->
+  <nav class="nav"><a href="index.html">Explore</a><a href="compare.html">Compare</a><a href="sectors.html">Sectors</a><a href="_research.html" class="on">Research</a></nav>
+  <div class="asof" id="asof"></div>
+</header>
+
+<main class="research">
+  <section class="title-row">
+    <div>
+      <h1>Research reports</h1>
+      <p class="blurb">What a share price assumes about one drug, next to what the evidence supports. A research aid, not investment advice.</p>
+    </div>
+    <select id="pick" aria-label="Drug"></select>
+  </section>
+
+  <section class="card">
+    <div class="card-h">
+      <h2 id="drug"></h2>
+      <span class="sub" id="about"></span>
+    </div>
+    <div class="rs-verdict" id="headline"></div>
+    <p class="rs-explain" id="explain"></p>
+    <dl class="kpis" id="kpis"></dl>
+    <div class="rs-bar" id="bar" aria-hidden="true"></div>
+    <label class="ctl">
+      <span class="ctl-l">If approved, the drug would be worth <b id="worth"></b> today</span>
+      <input type="range" id="value" min="0" max="100" step="1">
+    </label>
+    <p class="hint rs-note" id="note"></p>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <div class="card-h"><h2>Reasons for</h2><span class="sub">Every quote was found word for word in its source.</span></div>
+      <ul class="rs-list" id="for"></ul>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Reasons against</h2><span class="sub">An empty list means none were found, not that none exist.</span></div>
+      <ul class="rs-list" id="against"></ul>
+    </section>
+  </div>
+
+  <div class="two">
+    <section class="card">
+      <div class="card-h"><h2>Checks</h2><span class="sub">Failing any one stops the comparison.</span></div>
+      <ul class="rs-list rs-short" id="checks"></ul>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>What would prove this wrong</h2><span class="sub">Written down before the result.</span></div>
+      <ul class="rs-list rs-short" id="wrong"></ul>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-h"><h2>How the estimate was made</h2></div>
+    <ul class="rs-list rs-how" id="how"></ul>
+  </section>
+
+  <footer>Only on this computer: GitHub Pages skips this page and git ignores its data. <span id="version"></span></footer>
+</main>
+</body>
+</html>

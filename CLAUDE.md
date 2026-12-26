@@ -56,8 +56,10 @@ The template already does everything below. Keep all of it in a new page:
 | `js/skeleton.js` | Shimmer helpers for loading placeholders. |
 | `js/version.js` | Footer version line, from `version.json` (filled in by GitHub Pages; that's why there is no `.nojekyll`). |
 | `js/sectors.js` | The Sectors tab: biotech sources from `data/biotech/sources.json`. |
-| `scripts/fetch_data.py` | Regenerates the price data in `data/` from Yahoo Finance, SEC EDGAR and FRED. Standard library only. Big diffs; coordinate before running it. |
 | `scripts/fetch_biotech.py` | Regenerates `data/biotech/sources.json` (needs `SEC_CONTACT` for filings). |
+| `_research.html`, `js/_research.js`, `css/_research.css` | Research page. **Local only on purpose** (see ROADMAP.md, step 6): the underscore keeps it off the published site, so no other page links to it. |
+| `scripts/research.py` | Research pipeline: collect, read (Gemini extracts quotes), report (all math, in code), and discover (findings from everything in `sources.json`, checked, grouped into events and graded in code, for review; its library of documents is `discover.db`, SQLite). Rules and weights are in `RULES` at the top. Output in `data/biotech/research/`, which git ignores. |
+| `scripts/fetch_data.py` | Regenerates the price data in `data/` from Yahoo Finance, SEC EDGAR and FRED. Standard library only. Big diffs; coordinate before running it. |
 
 Data on disk:
 
@@ -68,7 +70,7 @@ Data on disk:
 
 ## Checking your work
 
-There is no test suite. Use these (Node 22+ and Google Chrome; set `CHROME=` if Chrome isn't found). Output goes to `tools/out/`, which git ignores.
+The site has no test suite (`scripts/research.py` does: `python3 scripts/test_research.py`). Use these (Node 22+ and Google Chrome; set `CHROME=` if Chrome isn't found). Output goes to `tools/out/`, which git ignores.
 
 - `node tools/smoke.mjs js/<page>.js ["hash"]`: runs a page's script in Node against a fake DOM in about a second. Prints crashes and the text each element ended up with. Run it after every change.
 - `node tools/ghost-check.mjs <page>.html [--hash "..."]`: loads the page with data held back (placeholders) and normally, then reports any element that moved or resized. Exit code 1 if something jumped. Run it on new pages, and on `index.html` and `compare.html` after touching shared code.
